@@ -29,10 +29,31 @@ Yan profil (kapıdan geçen kişi kameraya yandan görünür):
   turda onaylanır.
 - Gizlilik etkisi: kutu kaybolmadığı için baş bandı sansürü yana dönen kişide de uygulanmaya devam eder.
 
+Kimlik değişimi (geçiş anında kutu bozulursa):
+- Kişi çizgiyi geçerken kutusu biçim değiştirir ya da birkaç kare kaybolursa ByteTrack ona YENİ bir kimlik verir.
+  Yeni kimliğin ilk görülmesi sayılmadığı için çizginin öbür tarafında "yeniden doğan" kişinin geçişi
+  kayboluyordu.
+- Devralma: yeni bir kimlik, bu turda görünmeyen ve en fazla DEVRALMA_TUR tur önce kaybolan bir izin son
+  konumunun yakınında çıkarsa o izin durumunu (taraf, son yön, onay) devralır. Böylece geçiş sayılır ve kutu
+  yeşil kalır. "Yakın", izin kaç tur kayıp kaldığına göre büyür: kayıp tur başına DEVRALMA_TUR_MESAFESI
+  (kare genişliğine oran), en fazla DEVRALMA_MESAFE_UST. Dizüstü kamerasında tespit saniyede ~3 tur; kişi
+  çizgiden geçerken 2-3 tur hiç görünmeyip 200-250 px ilerleyebiliyor (gerçek iz kaydında görüldü), sabit
+  küçük bir mesafe bu çıkışları kaçırıyordu. Her kayıp iz en fazla bir kez devredilir; hâlâ görünen iz devredilmez
+  (yan yana iki kişi birbirinin yerine geçmez).
+- Görünmeden karşıya geçiş: kişi geçiş boyunca hiç tespit edilmeyebilir (dizüstünde 2-3 sn, gerçek iz kaydında
+  görüldü) ve ilk kez çizginin ÖBÜR tarafında görünür. Kayıp iz, en fazla DEVRALMA_KARSI_TUR tur içinde öbür
+  tarafta beliren yeni kimliğe devredilir ve geçiş sayılır. Mesafe sınırı sadece hızdır (tur başına
+  DEVRALMA_TUR_MESAFESI; 0,3 sn'de kadrajın yarısını aşan "ışınlanma" aynı kişi değildir). Ayrıca kayıp iz kadraj
+  kenarında kaybolmamış olmalı (kenardan çıkan kişi kadrajı terk etmiştir, geçmemiştir) ve yeni kutu kenara
+  değmemeli (kenarda beliren kişi dışarıdan kadraja girmiştir).
+- Risk: bir kişi kadrajın ortasında görünmez olurken birkaç saniye içinde öbür tarafın ortasında başka biri
+  belirirse yanlış bir geçiş sayılabilir. Kapıdan tek tek geçişte nadir, kalabalıkta olası.
+
 Tek başına test: python -m modules.kamera.sayim
 """
 from __future__ import annotations
 
+import time
 import traceback
 from pathlib import Path
 from typing import NamedTuple
@@ -51,6 +72,10 @@ OLU_BOLGE_PX = 15  # çizginin iki yanındaki ölü bölge
 KENAR_PAYI_PX = 3  # kutu sol/sağ kenara bu kadar yakınsa "yarım kutu" sayılır
 UNUTMA_TESPIT = 30  # bu kadar tespit turunda görünmeyen ID'nin durumu silinir
 CENTROID_MAKS_MESAFE = 0.15  # centroid takipte eşleşme için en büyük mesafe (kare genişliğine oran)
+DEVRALMA_TUR = 8  # kaybolan iz bu kadar tespit turu içinde yeni kimlikle çıkarsa devralınır (~1 sn)
+DEVRALMA_TUR_MESAFESI = 0.20  # kayıp kalınan her tur için izin verilen yer değiştirme (kare genişliğine oran)
+DEVRALMA_MESAFE_UST = 0.50  # devralmada yeni kutu ile kayıp izin son merkezi arasındaki en büyük uzaklık (oran)
+DEVRALMA_KARSI_TUR = 12  # çizginin öbür tarafında beliren yeni kimliğe devralma süresi (~3,5 sn @3,4 tur/sn)
 
 # Sayılmama nedenleri (ekrana yazılır; cv2.putText Türkçe karakter çizemediği için ASCII)
 NEDEN_KENAR = "kenar"
@@ -157,10 +182,14 @@ class Sayac:
         self._tespit_no = 0
         self.son_kutular: list[Kutu] = []
 
-        # ID -> {"taraf": -1|0|+1, "son_yon": "giren"|"cikan"|None, "gorulme": tespit_no}
+        # ID -> {"taraf": -1|0|+1, "son_yon": "giren"|"cikan"|None, "gorulme": tespit_no, "merkez": (cx, cy)}
         self._izler: dict[int, dict] = {}
         # ID -> {"onayli": bool, "tur": TESPIT_TABAN_CONF'u geçtiği tur sayısı, "gorulme": tespit_no}
         self._onay: dict[int, dict] = {}
+        # Tanı kaydı (sadece doğruluk testinde, run.py --dogruluk açar): her tespit turunda kutuların sayısal
+        # özeti ve sayım/devralma olayları. Sadece sayılar; görüntüye ait hiçbir şey yok. None ise kayıt tutulmaz.
+        self.izleme: list[dict] | None = None
+        self._tur_olaylari: list = []
         self._centroid = _CentroidTakip()
 
         self._model = _yolo_yukle()
@@ -236,6 +265,7 @@ class Sayac:
         if iz["son_yon"] == yon:
             return  # aynı ID aynı yönde tekrar sayılmaz
         iz["son_yon"] = yon
+        self._tur_olaylari.append(["sayim", kimlik, yon, round(nokta)])
         if yon == "giren":
             self.giren_toplam += 1
             self._iceride += 1
@@ -270,6 +300,55 @@ class Sayac:
             return NEDEN_DUSUK_CONF
         return None
 
+    def _nokta(self, kutu: tuple) -> float:
+        """Sayımda çizgiyle karşılaştırılan nokta: dikey çizgide kutu merkezi x, yatay çizgide ayak (alt kenar)."""
+        x1, _, x2, y2 = kutu[:4]
+        return (x1 + x2) / 2 if self.cizgi_yonu == "dikey" else y2
+
+    @staticmethod
+    def _kenarda(kutu: tuple, genislik: int) -> bool:
+        return kutu[0] <= KENAR_PAYI_PX or kutu[2] >= genislik - KENAR_PAYI_PX
+
+    def _devral(self, tespitler: list, genislik: int, cizgi: int | None = None) -> None:
+        """Kimliği değişen kişinin izini yeni kimliğe aktarır (bkz. modül notu: Kimlik değişimi)."""
+        simdiki = {t[5] for t in tespitler if t[5] is not None}
+        kayiplar = {
+            kid: iz for kid, iz in self._izler.items()
+            if kid not in simdiki and "merkez" in iz
+            and 0 < self._tespit_no - iz["gorulme"] <= max(DEVRALMA_TUR, DEVRALMA_KARSI_TUR)
+        }
+        yeniler = [t for t in tespitler if t[5] is not None and t[5] not in self._izler]
+        if not kayiplar or not yeniler:
+            return
+        def uygun(iz: dict, kutu: tuple, mesafe: float) -> bool:
+            tur = self._tespit_no - iz["gorulme"]
+            # Yakında yeniden beliren: kayıp kaldığı süre uzadıkça kişi daha uzağa gidebilir.
+            if tur <= DEVRALMA_TUR and mesafe <= min(DEVRALMA_TUR_MESAFESI * tur, DEVRALMA_MESAFE_UST) * genislik:
+                return True
+            # Görünmeden karşıya geçen: öbür tarafta, kenara değmeden, yürüme hızıyla ulaşılabilecek yerde beliren;
+            # kayıp iz de kenarda kaybolmamış.
+            if cizgi is None or tur > DEVRALMA_KARSI_TUR or mesafe > DEVRALMA_TUR_MESAFESI * tur * genislik:
+                return False
+            if iz.get("kenar") or self._kenarda(kutu, genislik):
+                return False
+            taraf = self._taraf(self._nokta(kutu), cizgi)
+            return taraf != 0 and iz.get("taraf", 0) == -taraf
+
+        adaylar = sorted(
+            (np.hypot((t[0] + t[2]) / 2 - iz["merkez"][0], (t[1] + t[3]) / 2 - iz["merkez"][1]), t[5], eski, t)
+            for t in yeniler
+            for eski, iz in kayiplar.items()
+        )
+        kullanilan: set = set()
+        for mesafe, kimlik, eski, kutu in adaylar:  # açgözlü: en yakın çiftten başla
+            if kimlik in kullanilan or eski in kullanilan or not uygun(kayiplar[eski], kutu, mesafe):
+                continue
+            kullanilan |= {kimlik, eski}
+            self._tur_olaylari.append(["devralma", eski, kimlik, round(float(mesafe))])
+            self._izler[kimlik] = self._izler.pop(eski)
+            if eski in self._onay:
+                self._onay[kimlik] = self._onay.pop(eski)
+
     def guncelle(self, bulanik_kare: np.ndarray) -> dict:
         yukseklik, genislik = bulanik_kare.shape[:2]
         cizgi_y = int(yukseklik * self.cizgi_orani)
@@ -281,13 +360,29 @@ class Sayac:
             self._tespit_no += 1
             min_alan = self.min_alan_orani * genislik * yukseklik
             kutular: list[Kutu] = []
-            for x1, y1, x2, y2, guven, kimlik in self._tespit(bulanik_kare):
+            tespitler = self._tespit(bulanik_kare)
+            self._devral(tespitler, genislik, cizgi)
+            for x1, y1, x2, y2, guven, kimlik in tespitler:
                 neden = self._neden(x1, y1, x2, y2, guven, kimlik, genislik, min_alan)
                 kutular.append(Kutu(x1, y1, x2, y2, guven, kimlik, neden))
                 if neden is None:
-                    nokta = (x1 + x2) / 2 if self.cizgi_yonu == "dikey" else y2
-                    self._say(kimlik, nokta, cizgi)
+                    self._say(kimlik, self._nokta((x1, y1, x2, y2)), cizgi)
+                if kimlik in self._izler:  # gri olsa da son konum ve görülme güncel kalsın (devralma için)
+                    self._izler[kimlik].update(merkez=((x1 + x2) / 2, (y1 + y2) / 2), gorulme=self._tespit_no,
+                                               kenar=self._kenarda((x1, y1, x2, y2), genislik))
             self.son_kutular = kutular
+            if self.izleme is not None:
+                self.izleme.append({
+                    "t": time.monotonic(),
+                    # [kimlik, güven, merkez_x, merkez_y, genişlik, yükseklik, taraf, neden]
+                    "kutular": [
+                        [k.kimlik, round(k.guven, 2), (k.x1 + k.x2) // 2, (k.y1 + k.y2) // 2, k.x2 - k.x1, k.y2 - k.y1,
+                         self._izler.get(k.kimlik, {}).get("taraf"), k.neden]
+                        for k in kutular
+                    ],
+                    "olaylar": self._tur_olaylari,
+                })
+            self._tur_olaylari = []
             self._izler = {
                 k: v for k, v in self._izler.items() if self._tespit_no - v["gorulme"] <= UNUTMA_TESPIT
             }
