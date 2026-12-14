@@ -140,8 +140,13 @@ def _skorlar(y, tahmin) -> dict:
             "f1_makro": round(f1_score(y, tahmin, average="macro"), 3)}
 
 
-def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None) -> dict:
+def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None,
+                      t_tahmin: dict[str, pd.DataFrame] | None = None) -> dict:
     """Modeli eğitir, doğrular, deprem gecesi için bina aralıklarını üretir.
+
+    t        : etiketli (sentetik) veri: eğitim, doğrulama ve aralık kapsaması burada ölçülür.
+    t_tahmin : verilirse bina tahminleri bu tüketim verisinden üretilir (ör. gerçek LCL
+               eğrileri, etiketsiz). Doğruluk sayıları yine t üzerindedir.
 
     Döner: {"binalar": DataFrame, "verisiz_binalar": DataFrame, "metrikler": dict}
     """
@@ -194,6 +199,18 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None) -> dict:
     hic_veri_yok = pd.Series(np.isnan(K).all(axis=1), index=haneler_idx)
     binalar, verisiz = _bina_toplami(t, p_dolu, hic_veri_yok)
     metrikler["aralik_kapsama"] = _kapsama(t, binalar, L[:, deprem_i], haneler_idx)
+    metrikler["tahmin_kaynagi"] = "sentetik"
+
+    if t_tahmin is not None:
+        # Aynı model, etiketsiz tüketim verisinde: sadece tahmin, doğruluk ölçülemez.
+        K2, _, haneler2, zamanlar2 = _matrisler(t_tahmin)
+        assert zamanlar2[deprem_i] == zamanlar[deprem_i]
+        X2, eksik2 = ozellikler(K2, deprem_i, _son_gecerli_indeksler(t_tahmin, haneler2, zamanlar2, deprem_i))
+        p2 = pd.Series(np.nan, index=haneler2)
+        p2[~eksik2] = model.predict_proba(X2[~eksik2])[:, 1]
+        binalar, verisiz = _bina_toplami(t_tahmin, p2, pd.Series(np.isnan(K2).all(axis=1), index=haneler2))
+        metrikler["tahmin_kaynagi"] = t_tahmin.get("kaynak", "harici")
+        metrikler["tahmin_ortalama_p_dolu"] = round(float(p2.mean()), 3)
     return {"binalar": binalar, "verisiz_binalar": verisiz, "metrikler": metrikler}
 
 
