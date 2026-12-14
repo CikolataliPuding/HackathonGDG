@@ -55,3 +55,11 @@ def test_gece_tuzagi_korunuyor(tablolar):
     tk = tablolar["tuketim"]
     an = tk[(tk["zaman"] == pd.Timestamp(config.DEPREM_ZAMANI)) & tk["tuketim_kwh"].notna()]
     assert roc_auc_score(an["dolu"], an["tuketim_kwh"]) < 0.65
+
+
+def test_son_okuma_zamani(tablolar):
+    b = tablolar["binalar"]
+    verisiz = b["veri_eksik_neden"].notna()
+    assert b.loc[verisiz, "son_okuma_zamani"].isna().all()
+    yas = (pd.Timestamp(config.DEPREM_ZAMANI) - pd.to_datetime(b.loc[~verisiz, "son_okuma_zamani"]))
+    assert (yas > pd.Timedelta(0)).all()

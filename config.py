@@ -20,3 +20,7 @@ ARAYUZ_YENILEME_SN = 5
 
 # Harita altlığı (modules/ortak/harita_verisi.py): demo bölgesi, (güney, batı, kuzey, doğu)
 HARITA_SINIRI = (39.738, 39.476, 39.762, 39.508)
+
+# Sayaç verisinin yaşı (#26): son okuma deprem anından bu kadar dakikadan eskiyse "eski".
+# Bu verinin yaşıdır, hayatta kalma süresi DEĞİLDİR (5.2.1 mahalle risk kademesi içindir).
+VERI_ESKI_ESIK_DK = 60

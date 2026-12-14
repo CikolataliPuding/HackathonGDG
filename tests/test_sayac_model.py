@@ -65,3 +65,25 @@ def test_iki_model_karsilastirilir_ve_secim_kayitli(sonuc):
     assert set(m["karsilastirma"]) == set(model.MODEL_TURLERI)
     assert m["model"] in model.MODEL_TURLERI
     assert m["test_geceleri"] == m["karsilastirma"][m["model"]]["test_geceleri"]
+
+
+def test_gelmemis_saatler_ozellikleri_etkilemez_ve_eksik_sayilmaz():
+    # #26: son okumadan sonraki saatler "gelmemiş"; değerleri ne olursa olsun tahmini etkilememeli
+    K = np.random.default_rng(1).random((4, 300))
+    son = np.array([299, 296, 290, 299])
+    a, eksik_a = model.ozellikler(K, 299, son)
+    K[1, 297:] = 50.0
+    K[2, 291:] = np.nan                     # henüz gelmemiş veri NaN olsa da eksik değil
+    b, eksik_b = model.ozellikler(K, 299, son)
+    assert a.equals(b) and not eksik_b.any()
+
+
+def test_veri_yasi_alanlari(sonuc):
+    import config
+
+    b, v = sonuc["binalar"], sonuc["verisiz_binalar"]
+    assert b["veri_yasi_dk"].ge(0).all()
+    beklenen = np.where(b["veri_yasi_dk"] > config.VERI_ESKI_ESIK_DK, "eski", "guncel")
+    assert (b["veri_durumu"] == beklenen).all()
+    assert (b["veri_durumu"] == "eski").any() and (b["veri_durumu"] == "guncel").any()
+    assert (v["veri_durumu"] == "yok").all() and "veri_yasi_dk" not in v.columns
