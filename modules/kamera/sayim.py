@@ -16,6 +16,19 @@ Sayım mantığı:
 - Sayılmayan kutular (ekranda gri): sol/sağ kenara yapışık (yarım), çok küçük, düşük güven, ID yok.
   Alt/üst kenar kuralı yoktur: kameraya yakın oturan kişinin kutusu alt kenara değse de sayılır.
 
+Yan profil (kapıdan geçen kişi kameraya yandan görünür):
+- YOLO'nun yandan görünen kişiye verdiği güven, karşıdan görünene göre belirgin düşüktür (yüz/baş zaten
+  sansürlü olduğu için daha da düşer). Tek bir eşik (conf_esigi) yana dönen kişiyi önce gri yapıyor, tam
+  profilde de kutuyu tamamen düşürüyordu.
+- Kutu düşmesin: track modunda modele TAKIP_ALT_CONF (ByteTrack'in track_low_thresh'i) verilir. ByteTrack
+  bu düşük güvenli kutuları sadece VAR OLAN bir izi sürdürmek için kullanır (ikinci aşama eşleşme); yeni
+  iz açmak için yine new_track_thresh gerekir. Önceden modele 0.25 verildiği için bu aşama hiç çalışmıyordu.
+- Gri olmasın: bir iz bir kez "onaylanınca" (bir turda conf_esigi'ni geçti ya da ONAY_TESPIT turda
+  TESPIT_TABAN_CONF'u geçti) güveni düşse de sayılmaya devam eder (histerezis). Onaylanmamış, tek seferlik
+  zayıf tespitler hâlâ gri kalır. Uzaktan yandan yürüyerek gelen ve hiç 0.5'e çıkmayan kişi de birkaç
+  turda onaylanır.
+- Gizlilik etkisi: kutu kaybolmadığı için baş bandı sansürü yana dönen kişide de uygulanmaya devam eder.
+
 Tek başına test: python -m modules.kamera.sayim
 """
 from __future__ import annotations
@@ -31,7 +44,9 @@ MODEL_YOLU = KOK / "data" / "raw" / "models" / "yolov8n.pt"  # .pt repoya girmez
 KISI_SINIFI = 0  # COCO "person"
 TESPIT_ARALIGI = 2  # tespit her 2. karede
 YOLO_IMGSZ = 640
-TESPIT_TABAN_CONF = 0.25  # modele verilen en düşük güven; eşik altı kutular "düşük conf" diye gri çizilir
+TESPIT_TABAN_CONF = 0.25  # bundan zayıf ve izi olmayan kutu hiç gösterilmez; onaysız izde "düşük conf" gri
+TAKIP_ALT_CONF = 0.10  # track modunda modele verilen güven = ByteTrack track_low_thresh (yalnız iz sürdürür)
+ONAY_TESPIT = 3  # bir iz bu kadar tespit turunda TESPIT_TABAN_CONF'u geçerse onaylanır (conf_esigi'ne gerek yok)
 OLU_BOLGE_PX = 15  # çizginin iki yanındaki ölü bölge
 KENAR_PAYI_PX = 3  # kutu sol/sağ kenara bu kadar yakınsa "yarım kutu" sayılır
 UNUTMA_TESPIT = 30  # bu kadar tespit turunda görünmeyen ID'nin durumu silinir
@@ -144,6 +159,8 @@ class Sayac:
 
         # ID -> {"taraf": -1|0|+1, "son_yon": "giren"|"cikan"|None, "gorulme": tespit_no}
         self._izler: dict[int, dict] = {}
+        # ID -> {"onayli": bool, "tur": TESPIT_TABAN_CONF'u geçtiği tur sayısı, "gorulme": tespit_no}
+        self._onay: dict[int, dict] = {}
         self._centroid = _CentroidTakip()
 
         self._model = _yolo_yukle()
@@ -170,23 +187,25 @@ class Sayac:
         return xyxy, guven, kimlikler
 
     def _tespit(self, kare: np.ndarray) -> list[tuple[int, int, int, int, float, int | None]]:
-        ortak = {
-            "classes": [KISI_SINIFI],
-            "conf": min(TESPIT_TABAN_CONF, self.conf_esigi),
-            "imgsz": YOLO_IMGSZ,
-            "verbose": False,
-        }
+        taban = min(TESPIT_TABAN_CONF, self.conf_esigi)
+        ortak = {"classes": [KISI_SINIFI], "imgsz": YOLO_IMGSZ, "verbose": False}
         if self.yontem == "track":
             try:
-                sonuc = self._model.track(kare, persist=True, tracker="bytetrack.yaml", **ortak)[0]
+                # Düşük güven: ByteTrack'in ikinci aşaması yana dönen kişinin izini sürdürebilsin (bkz. modül notu)
+                sonuc = self._model.track(
+                    kare, persist=True, tracker="bytetrack.yaml", conf=min(TAKIP_ALT_CONF, taban), **ortak
+                )[0]
                 xyxy, guven, kimlikler = self._kutulari_ayikla(sonuc)
+                # İzi olmayan zayıf kutu (tracker hiç iz döndürmediyse ham tespitler) gösterilmez
+                tut = [i for i, (g, k) in enumerate(zip(guven, kimlikler, strict=True)) if k is not None or g >= taban]
+                xyxy, guven, kimlikler = xyxy[tut], guven[tut], [kimlikler[i] for i in tut]
             except Exception:
                 print("[sayim] HATA: model.track() başarısız, predict + centroid takibine geçiliyor:")
                 traceback.print_exc()
                 self.yontem = "predict+centroid"
                 self._yontem_yazdir()
         if self.yontem != "track":
-            sonuc = self._model.predict(kare, **ortak)[0]
+            sonuc = self._model.predict(kare, conf=taban, **ortak)[0]
             xyxy, guven, _ = self._kutulari_ayikla(sonuc)
             merkezler = [((k[0] + k[2]) / 2, (k[1] + k[3]) / 2) for k in xyxy]
             kimlikler = self._centroid.eslestir(merkezler, CENTROID_MAKS_MESAFE * kare.shape[1])
@@ -227,15 +246,28 @@ class Sayac:
             # senaryosunda İçeride hep 0 kalıyordu).
             self._iceride = max(0, self._iceride - 1)
 
+    def _onayla(self, kimlik, guven: float) -> bool:
+        """İzin onay durumunu günceller ve döner. Onaylı iz, güveni düşse de sayılır (histerezis)."""
+        if kimlik is None:
+            return False
+        onay = self._onay.setdefault(kimlik, {"onayli": False, "tur": 0, "gorulme": self._tespit_no})
+        onay["gorulme"] = self._tespit_no
+        if guven >= min(TESPIT_TABAN_CONF, self.conf_esigi):
+            onay["tur"] += 1
+        if guven >= self.conf_esigi or onay["tur"] >= ONAY_TESPIT:
+            onay["onayli"] = True
+        return onay["onayli"]
+
     def _neden(self, x1: int, y1: int, x2: int, y2: int, guven: float, kimlik, genislik: int, min_alan: float):
+        onayli = self._onayla(kimlik, guven)  # kenar/küçük kutuda da: kenardan giren kişinin izi onaylanabilsin
         if x1 <= KENAR_PAYI_PX or x2 >= genislik - KENAR_PAYI_PX:
             return NEDEN_KENAR
         if (x2 - x1) * (y2 - y1) < min_alan:
             return NEDEN_KUCUK
-        if guven < self.conf_esigi:
-            return NEDEN_DUSUK_CONF
         if kimlik is None:
-            return NEDEN_ID_YOK
+            return NEDEN_DUSUK_CONF if guven < self.conf_esigi else NEDEN_ID_YOK
+        if not onayli:
+            return NEDEN_DUSUK_CONF
         return None
 
     def guncelle(self, bulanik_kare: np.ndarray) -> dict:
@@ -259,6 +291,7 @@ class Sayac:
             self._izler = {
                 k: v for k, v in self._izler.items() if self._tespit_no - v["gorulme"] <= UNUTMA_TESPIT
             }
+            self._onay = {k: v for k, v in self._onay.items() if self._tespit_no - v["gorulme"] <= UNUTMA_TESPIT}
 
         return {
             "iceride": self.iceride,

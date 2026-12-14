@@ -191,7 +191,63 @@ class AtamalarDosyasi(_Taban):
     uyarilar: list[str] = []
 
 
-# 4.8 bina_durumu.json (#49): sahadan bildirilen bina durumu (sistem tahmin etmez), sadece ekleme
+# 4.8 deprem.json (Rol 3, #48)
+class DepremMeta(Meta):
+    kaynak: Literal["kandilli", "mock", "elle"]
+
+    @model_validator(mode="after")
+    def _sentetik_isareti(self):
+        # Dürüstlük (5.2.3): simüle ya da elle girilen olay gerçekmiş gibi gösterilmez
+        if self.kaynak != "kandilli" and self.sentetik is not True:
+            raise ValueError("kaynak 'mock' ya da 'elle' ise meta.sentetik true olmalı")
+        return self
+
+
+class DepremOlayi(_Taban):
+    zaman: str
+    buyukluk: float = Field(ge=0, le=10)
+    derinlik_km: float = Field(ge=0)
+    lat: float
+    lon: float
+    yer: str
+    kaynak_kimligi: str | None = None
+
+
+class DepremDosyasi(_Taban):
+    meta: DepremMeta
+    olay: DepremOlayi
+    etkilenen_mahalleler: list[str]
+    etki_yaricapi_km: float = Field(ge=0)
+    afet_ilani_onerisi: bool
+
+
+# 4.9 ihtiyac.json (Rol 4, modules/lojistik/ihtiyac.py)
+class Ihtiyac(_Taban):
+    su_litre_gun: float = Field(ge=0)
+    gida_kcal_gun: float = Field(ge=0)
+    battaniye_adet: int = Field(ge=0)
+    soba_adet: int = Field(ge=0)
+    jenerator_adet: int = Field(ge=0)
+    gereken_kapali_alan_m2: float = Field(ge=0)
+
+
+class MerkezIhtiyaci(_Taban):
+    merkez_id: str
+    kisi: int = Field(ge=0)
+    sentetik: bool
+    ihtiyac: Ihtiyac
+
+
+class IhtiyacMeta(Meta):
+    katsayilar_dogrulandi: bool
+
+
+class IhtiyacDosyasi(_Taban):
+    meta: IhtiyacMeta
+    merkezler: list[MerkezIhtiyaci]
+    toplam: dict[str, float] = {}
+
+# 4.2.1 bina_durumu.json (#49): sahadan bildirilen bina durumu (sistem tahmin etmez), sadece ekleme
 class BinaDurumu(_Taban):
     bina_id: str
     durum: Literal["yikik", "saglam"]
@@ -212,6 +268,8 @@ SEMALAR: dict[str, type[BaseModel]] = {
     "merkezler.json": MerkezlerDosyasi,
     "merkez_doluluk.json": MerkezDolulukDosyasi,
     "atamalar.json": AtamalarDosyasi,
+    "deprem.json": DepremDosyasi,
+    "ihtiyac.json": IhtiyacDosyasi,
     "bina_durumu.json": BinaDurumuDosyasi,
 }
 

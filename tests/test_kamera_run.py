@@ -191,3 +191,27 @@ def test_uctan_uca_ekrana_sansurlu_kare_dosyaya_sayilar(monkeypatch, tmp_path):
     dogrula(ad, son)
     assert (son["merkezler"][0]["giren_toplam"], son["merkezler"][0]["cikan_toplam"]) == (4, 1)
     assert son["meta"]["sentetik"] is False
+
+
+def test_dogruluk_modunda_tuslar_isaretlenir_ve_rapor_yazilir(monkeypatch, tmp_path):
+    from modules.kamera import dogruluk
+
+    tuslar = [ord("g"), ord("c"), ord("z"), -1]
+    raporlar = []
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *a: _SahteKamera([np.zeros((360, 640, 3), np.uint8)] * 4))
+    monkeypatch.setattr("modules.kamera.sayim.Sayac", lambda **kw: _SahteSayac())
+    monkeypatch.setattr(cv2, "imshow", lambda *a: None)
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: tuslar.pop(0) if tuslar else -1)
+    monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: 1)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr(run, "yaz_json", lambda ad, veri: tmp_path / ad)
+    monkeypatch.setattr(g, "_bulucu", type("YuzYok", (), {"yontem": "haar", "bul": lambda self, kare: []})())
+    monkeypatch.setattr(dogruluk.DogrulukTesti, "raporla", lambda self, ek=None: raporlar.append((self, ek)))
+
+    run.main(["--sadece-kamera", "--dogruluk"])
+
+    assert len(raporlar) == 1
+    test, ek = raporlar[0]
+    assert [o.yon for o in test.gercek] == ["giren"], "c geri alındı, g kaldı"
+    assert [o.yon for o in test.sayilan] == ["giren"] * 4 + ["cikan"], "sahte sayacın toplamları olaya döner"
+    assert ek["merkez_id"] == "M01"
