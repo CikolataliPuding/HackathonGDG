@@ -9,14 +9,20 @@ Bu dosya, bu repoda çalışan Claude Code (ve ekip) için proje rehberidir. Kod
 **AYAZ: Kış Depremi İçin Hayatta Kalma Planlama Sistemi**
 GDG Erzincan Akıllı Şehir Hackathonu, Aralık 2026. Toplam süre ~10 saat, 4 kişilik ekip, donanım yok, demo yazılımla yapılacak.
 
-Kışın gece olan bir depremden sonra insanların soğuktan ölmesini önlemek için bir karar destek sistemi:
+Kışın gece olan bir depremden sonra **yıkılan binada kaç kişi olabileceğini** en makul şekilde söyleyen ve insanların soğuktan ölmesini önlemeye yardım eden bir karar destek sistemi.
 
-1. **Deprem anı:** Temsili bir Erzincan mahallesinde, zemin duyarlılığına göre ağırlıklandırılmış hasar senaryosu ve "bu geceki" hava durumu.
-2. **Kim nerede?** Akıllı sayaç verisinden bina başına güven aralıklı kişi tahmini. Gizliliği koruyan acil durum kilidiyle.
-3. **Risk:** Mahalle başına soğuk riski kademesi (Kritik / Yüksek / Orta).
-4. **Isınma merkezi:** Okul, cami ve spor salonlarına kapasiteye göre yönlendirme.
-5. **Lojistik (ek iş):** Soba ve jeneratör dağıtımı; kar, enkaz ve sıvılaşma riski olan yolları atlayan rota (AGİS uyarlaması).
-6. **Merkez doluluğu:** Isınma merkezine giren kişileri görüntüyü cihazda anonimleştiren bir kamerayla saymak.
+**Kapsam (14 Aralık, mentor geri bildirimiyle daraltıldı):** Odak **apartman binası**. Bir binada deprem anında kaç kişi olduğu iki kaynaktan tahmin edilir ve birleştirilir:
+
+1. **Deprem:** Kandilli'den (ya da simülasyondan) olay gelir; etkilenen bölge ve afet ilanı önerisi. İlan kararı görevlide.
+2. **Akıllı sayaç:** Depremden önceki saatlerin tüketiminden bina başına kişi ve aktif hane aralığı.
+3. **Apartman girişi kamerası:** Görüntüyü cihazda anonimleştirip binaya giren ve çıkan kişileri sayar. Sayı düzenli olarak merkeze gönderilir ama **kilitli alanda** durur; sadece afet ilanında açılır.
+4. **Birleşik tahmin:** Sayaç dağılımı ile kamera sayısı **olasılıksal olarak** birleştirilir; iki kaynak uyuşmazsa uyarı verilir.
+5. **Yıkık / sağlam bildirimi:** Sahadan gelen bildirimle yıkık bina listenin en üstüne çıkar; o binadaki birleşik kişi ve aktif hane aralığı arama ekibine gösterilir.
+6. **Bağlam (kodda kalır, demonun ana hikâyesi değil):** mahalle soğuk riski, ısınma merkezlerine yönlendirme, merkez ihtiyaç hesabı, bağımlılık grafı.
+
+**Isınma merkezi kamerası kaldırıldı:** kamera artık sadece apartman girişinde. Merkezdeki kişi sayısı sahte veriden ya da merkez görevlisinin elle girişinden gelir.
+
+**Demo:** Donanım yok. "Deprem simüle et" denince sayaç ve kamera simülatörleri rastgele (tohumlu) veri üretir, bütün akış çalışır ve sonuç web arayüzünde görünür (Bölüm 7.5). Simülasyonun nasıl yapıldığı sunumda açıkça anlatılır.
 
 Ayrıntılı proje dokümanı: `docs/AYAZ-proje-dokumani-v2.pdf`
 
@@ -28,10 +34,10 @@ Her rol kendi klasöründe çalışır. Başkasının klasöründe değişiklik 
 
 | Rol | Sorumluluk | Sahip olduğu klasör | Ürettiği dosya |
 |---|---|---|---|
-| Rol 1 | Kamera: KVKK uyumlu giriş/çıkış sayımı | `modules/kamera/` | `data/shared/merkez_doluluk.json` |
-| Rol 2 | Akıllı sayaç: doluluk tahmini, acil durum kilidi, denetim kaydı | `modules/sayac/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json` |
+| Rol 1 | Apartman girişi kamerası: KVKK uyumlu giriş/çıkış sayımı; kamera simülatörü | `modules/kamera/` | `data/raw/cache/bina_kamera.json` (kilitli alan, paylaşılmaz) |
+| Rol 2 | Akıllı sayaç: doluluk tahmini, kamera ile olasılıksal birleştirme, acil durum kilidi, denetim kaydı; web arayüzü | `modules/sayac/`, `app/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json`, `data/shared/bina_durumu.json` |
 | Rol 3 | Zemin katmanı, ısınma merkezleri, risk, atama, deprem verisi | `modules/toplanma/` | `data/shared/mahalleler.json`, `data/shared/merkezler.json`, `data/shared/atamalar.json`, `data/shared/deprem.json` |
-| Rol 4 | Entegrasyon, ortak kod, Streamlit arayüzü, sunum; diğerlerine destek | `app/`, `modules/ortak/`, `data/mock/` | (Tüm dosyaları okur) |
+| Rol 4 | Entegrasyon, ortak kod, sayaç simülatörü ve "Deprem simüle et" akışı, ihtiyaç hesabı, sunum; diğerlerine destek | `modules/ortak/`, `modules/simulasyon/`, `modules/lojistik/`, `data/mock/` | `data/shared/ihtiyac.json`, `data/raw/sim/` |
 
 **Ek işler** (sadece 18:00 kontrol noktası geçildiyse): AGİS rotası ve sıvılaşmaya göre yol cezası. Bitiren alır; varsayılan olarak Rol 1 ve Rol 3.
 
@@ -68,7 +74,8 @@ ayaz/
 │   │   ├── atama.py           # Mahalle -> merkez atama
 │   │   ├── kandilli.py        # Kandilli deprem verisi, etki alanı, afet ilanı önerisi (#48)
 │   │   └── run.py
-│   └── lojistik/              # Ek iş: AGİS rotası
+│   ├── simulasyon/            # Rol 4: "Deprem simüle et" akışı ve sayaç simülatörü (7.5)
+│   └── lojistik/              # Rol 4: ihtiyaç hesabı; ek iş: AGİS rotası
 ├── data/
 │   ├── mock/                  # Sahte örnek JSON'lar (repoya girer)
 │   ├── shared/                # Modüllerin gerçek çıktıları (repoya girmez)
@@ -140,6 +147,12 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `meta.kilit_bitis`: acil durum kilidinin kendiliğinden kapanacağı saat (Bölüm 5.1.5). Bu saat geçtiyse okuyan taraf binaları **göstermez**; arayüz ayrıca `modules.sayac.kilit.acik_mi()` ile kilidin güncel durumuna bakar.
 - `meta.dogrulama`: modelin sentetik veri üzerindeki doğrulama sonuçları (sunumdaki tek sayı `f1_makro`).
 - `aktif_hane_min` / `aktif_hane_max` (#49): deprem anında binanın kaç hanesinde biri olduğu, kişi aralığıyla aynı simülasyondan (%80). Bina düzeyinde sayı; **hangi dairenin dolu olduğu yoktur ve dışarı çıkmaz.** `aktif_hane_max <= daire_sayisi`.
+- **Kamera ile birleştirme (apartman kapsamı):** kamerası olan binalarda isteğe bağlı alanlar (Bölüm 7.2.1):
+  - `kamera_iceride` (int): kilitli alandaki son kamera sayımı. **4 daireden küçük binalarda yazılmaz** (`config.KUCUK_BINA_DAIRE_ESIGI`); orada sadece birleşik aralık görünür.
+  - `birlesik_min` / `birlesik_max` (int): sayaç dağılımı ile kamera sayımının olasılıksal birleşimi, %80 aralık. `birlesik_min <= birlesik_max`.
+  - `kaynak_uyumu`: `"uyumlu" | "tutarsiz" | "kamera_yok"`. `"tutarsiz"` ise birleşik aralık iki kaynağın aralıklarının **birleşimi** olur ve arayüz "kamera ve sayaç uyuşmuyor, kontrol edin" der.
+  - `kamera_guncelleme`: kamera sayımının zamanı (verinin yaşı gibi gösterilir).
+  - Arama sırası ve ekran, `birlesik_*` varsa onu, yoksa `kisi_*`'yi kullanır. Hiçbir bina sadece kameraya dayanarak aramadan çıkarılmaz.
 - `meta.veri_kaynagi`: bina tahminlerinin tüketim kaynağı: `"lcl_tuketim+sentetik_etiket"` (gerçek Londra eğrileri, model sentetik etiketle eğitildi) ya da `"sentetik"`. Etiketler sentetik olduğu için iki durumda da `meta.sentetik = true` kalır.
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
 
@@ -239,7 +252,9 @@ Bağımlılık grafı alanları (#27, Rol 3 `bagimlilik.py` yazar; eski dosyalar
 }
 ```
 
-Kapasite bilgisi bu dosyada yok, `merkezler.json`'dan alınır. Demoda tek webcam tek bir merkezi temsil eder (varsayılan `M01`); diğer merkezler sahte değerle kalabilir.
+Kapasite bilgisi bu dosyada yok, `merkezler.json`'dan alınır.
+
+**Apartman kapsamında:** kamera artık ısınma merkezinde değil. Bu dosya sahte veriden (`data/mock/`) ya da merkez görevlisinin elle girişinden gelir; ihtiyaç hesabı (4.9) değişmeden çalışır. Elle girişte `meta.kaynak = "elle"`.
 
 ### 4.6 `atamalar.json` (Rol 3 yazar)
 
@@ -300,6 +315,27 @@ Akışın başlangıcı: Kandilli'den (KRDAE) gelen olay, etkilenen bölge ve **
 - `kaynak` `"mock"` ya da `"elle"` ise `meta.sentetik` **true** olmak zorunda (şema doğrular) ve arayüzde etiket görünür.
 - Demo `config.DEPREM_ZAMANI` ile uyumlu: mock olayın saati odur (sayaç modeli deprem anına göre çalışır).
 
+### 4.10 `bina_kamera.json` (Rol 1 yazar, **kilitli alan**: `data/raw/cache/bina_kamera.json`, paylaşılmaz)
+
+Apartman girişindeki kameranın (ya da kamera simülatörünün) bina başına sayımı. Kamera düzenli (`config.KAMERA_GONDERIM_SN`) yazar; deprem anında sinyal gitse de son sayı merkezdedir. Dosya **`data/shared/`'a konmaz, arayüz ve başka modül doğrudan okumaz**; sadece Rol 2'nin kilit modülü afet ilanında okuyup birleştirir (Bölüm 5.1.7).
+
+```json
+{
+  "meta": {"uretici": "rol1", "zaman": "...", "kaynak": "webcam | simulasyon", "sentetik": true},
+  "binalar": [
+    {"bina_id": "B012", "iceride": 21, "giren_toplam": 140, "cikan_toplam": 119,
+     "son_sifirlama": "2026-12-13T04:00:00", "gecis_sifirlamadan_beri": 259,
+     "hata": {"duyarlilik": 0.94, "kesinlik": 0.97, "kaynak": "dogruluk_testi_2026-12-14"},
+     "guncelleme": "2026-12-14T02:59:30"}
+  ]
+}
+```
+
+- Her bina için **sadece son değer** tutulur; geçmiş saklanmaz (kimin ne zaman çıktığı deseni oluşmasın).
+- `iceride` sıfırın altına inmez (#31). `son_sifirlama` ve `gecis_sifirlamadan_beri` birleştirmede belirsizliği büyütür (birikme).
+- `hata`: Rol 1'in doğruluk testinden (#53) ölçülen oranlar; ölçüm yoksa `null` ve birleştirme varsayılan belirsizliği kullanır.
+- Simülatörden geliyorsa `kaynak = "simulasyon"`, `sentetik = true`.
+
 ### 4.9 `ihtiyac.json` (Rol 4 yazar, `modules/lojistik/ihtiyac.py`)
 
 Isınma merkezindeki kişi sayısından (Rol 1 kamera, `merkez_doluluk.json`) günlük yardım ihtiyacı. AGİS rotası (#23) soba ve jeneratör dağıtımını buradan okur.
@@ -338,6 +374,8 @@ Bu kurallar projenin hikâyesinin ta kendisi. Zaman baskısı altında bile esne
 4. **Kilit açıkken her okuma `denetim_kaydi.json`'a yazılır.** Kaydı silen ya da değiştiren kod yazılmaz.
 5. Kilit belirli bir süre sonra otomatik kapanır (`config.KILIT_SURESI_DK`).
 6. Ham veri setleri (`data/raw/`) repoya girmez.
+7. **Apartman kamerası sayısı kilitli alanda durur.** Kamera sayıyı düzenli gönderir (deprem anında sinyal gidebilir), ama merkez onu `data/raw/cache/bina_kamera.json`'da tutar: normal günde hiçbir ekranda görünmez, hiçbir paylaşılan dosyaya yazılmaz. Sadece afet ilanında, sayaçla birleştirilip `binalar.json` üzerinden paylaşılır ve her okuma denetim kaydına düşer. Bina başına sadece son değer saklanır. Yüzlerin bulanık olması yetmez: "bina şu an boş" bilgisi yüzsüz de kötüye kullanılabilir.
+8. **Küçük binalarda kamera sayısı ayrı gösterilmez** (`config.KUCUK_BINA_DAIRE_ESIGI`, 4 daire): orada sayı neredeyse kişi düzeyine iner; sadece birleşik aralık gösterilir.
 
 ### 5.2 Dürüstlük
 
@@ -346,6 +384,7 @@ Bu kurallar projenin hikâyesinin ta kendisi. Zaman baskısı altında bile esne
 3. Sentetik veri kullanılıyorsa arayüzde görünür bir **"Sentetik veri"** etiketi olur (`meta.sentetik == true` ise).
 4. Zemin katmanı "zemin duyarlılığı ağırlığı" olarak adlandırılır, **bina hasar tahmini olarak sunulmaz.**
 5. YerNabzı (uydu ile zemin izleme) yapılmış bir iş olarak değil, **yol haritası** olarak sunulur. "Bu sistem olsaydı kimse ölmezdi" gibi cümleler kullanılmaz.
+7. **Simülasyon açıkça söylenir.** "Deprem simüle et" ile üretilen sayaç ve kamera verileri rastgeledir (tohumlu, tekrarlanabilir); bütün çıktılarda `meta.sentetik = true`, `meta.kaynak = "simulasyon"` olur, arayüzde "Simülasyon" etiketi görünür ve sunumda simülatörlerin nasıl çalıştığı anlatılır. Simülasyon sonuçları doğruluk kanıtı olarak sunulmaz; doğruluk ECO ve sentetik test sonuçlarıyla anlatılır.
 6. **Veri yoksa gri.** Sayaç verisi olmayan bina haritadan düşürülmez, `0 kişi` sayılmaz. `verisiz_binalar` listesinde yer alır, haritada gri görünür ve yanında **"Veri yok, insan olmadığı anlamına gelmez"** yazar. Atama ve özetlerde bu binalar "bilinmiyor" olarak ayrıca belirtilir.
 
 ---
@@ -376,7 +415,11 @@ VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verin
 
 ### 7.1 Rol 1 — `modules/kamera/`
 
-**Amaç:** Isınma merkezinin kapısındaki kameradan, kimseyi kaydetmeden kaç kişinin içeride olduğunu saymak.
+**Amaç:** Apartman girişindeki kameradan, kimseyi kaydetmeden binada kaç kişi olduğunu saymak (kapsam 14 Aralık'ta ısınma merkezinden apartmana taşındı).
+
+- Çıktı `data/raw/cache/bina_kamera.json` (4.10, **kilitli alan**), `config.KAMERA_GONDERIM_SN` aralıkla; bina başına sadece son değer. `data/shared/`'a yazılmaz.
+- **Kamera simülatörü (demo):** Aynı dosyayı aynı biçimde, `kaynak: "simulasyon"` ile üretir. Her kameralı bina için sayaç simülasyonunun "gerçek" kişi sayısından başlayıp ölçülmüş hata oranlarıyla (#53) gürültülü bir sayım üretir: kaçırılan ve çift sayılan geçişler, sıfırlamadan beri birikme. Tohumlu (`config.SIM_TOHUM`), tekrarlanabilir. Nasıl çalıştığı sunumda anlatılır.
+- Webcam ile canlı sayım ve aşağıdaki gizlilik adımları aynen geçerli; demoda tek webcam tek bir binayı temsil edebilir.
 
 - Webcam (`cv2.VideoCapture(0)`) ile kare al.
 - Yüzleri MediaPipe ile tespit edip güçlü bir şekilde bulanıklaştır (Gauss ya da pikselleştirme). Bulanıklaştırma, kare başka herhangi bir işleme girmeden önce yapılır.
@@ -404,6 +447,17 @@ VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verin
 6. Bina toplamı: daireler bağımsız Bernoulli × hane büyüklüğü; simülasyon (ör. 2.000 tekrar) ile %80 aralık → `kisi_min`, `kisi_max`.
 7. Doğrulama: dolu/boş ayrımı için doğruluk ve F1; sunuma girecek tek sayı burada üretilir.
 8. Sayaç verisi olmayan ya da tahmin üretilemeyen binalar `binalar` yerine `verisiz_binalar` listesine yazılır (Bölüm 5.2.6). Sentetik veride birkaç binayı bilerek verisiz bırak ki demo bu durumu gösterebilsin.
+
+### 7.2.1 Kamera ile olasılıksal birleştirme (Rol 2)
+
+Afet ilanında kilit modülü `bina_kamera.json`'u (4.10) okur ve her kameralı bina için sayaç tahminiyle birleştirir:
+
+1. **Önsel (sayaç):** Bina için zaten üretilen simülasyon örnekleri N₁…N₂₀₀₀ (7.2, adım 6).
+2. **Gözlem (kamera):** Sayım C, hata σ: `σ² = σ₀² + k × gecis_sifirlamadan_beri`. σ₀ ölçülmüş hatadan (`hata`) ya da `config.KAMERA_HATA_SIGMA0`; k = `config.KAMERA_BIRIKME_K` (ikisi de varsayım, sunumda öyle anılır). Kaçırma eğilimi varsa C, duyarlılıkla düzeltilir (C / duyarlılık).
+3. **Ağırlık:** `wᵢ ∝ exp(−(Nᵢ − C)² / 2σ²)`; ağırlıklı %10 ve %90 yüzdeliklerinden `birlesik_min` / `birlesik_max`.
+4. **Tutarsızlık:** Etkin ağırlık oranı (`(Σw)² / (n·Σw²)`) `config.KAYNAK_TUTARSIZ_ESIGI`'nin altındaysa birleştirme yapılmaz: `kaynak_uyumu = "tutarsiz"`, birleşik aralık iki aralığın birleşimi olur. Kamerası olmayan bina `"kamera_yok"`, birleşik alan yazılmaz.
+5. **Arama güvenliği:** Birleşik aralık sadece bilgi verir; hiçbir bina sadece kameraya dayanarak aramadan çıkarılmaz. Küçük binada (5.1.8) `kamera_iceride` yazılmaz.
+6. Okuma denetim kaydına düşer (kilit tek kapı). Testler: uyumlu durumda aralığın daraldığı, tutarsız durumda birleşime döndüğü, küçük binada sayının yazılmadığı.
 
 **Kilit (`kilit.py`):**
 - `afet_ilan_et(kim, gerekce)`: kilidi açar, kayıt düşer.
@@ -447,6 +501,22 @@ VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verin
 - Otomatik yenileme: birkaç saniyede bir JSON'ları yeniden oku.
 
 **Sunum:** 3 dakikalık demo akışı (proje dokümanı, Bölüm 7), vizyon slaytı (Bölüm 8), jüri soruları (Bölüm 10).
+
+**Arayüz artık Rol 2'de** (#57, `docs/ARAYUZ_TASARIMI.md`); yukarıdaki maddeler geçmiş kayıt olarak durur.
+
+### 7.5 "Deprem simüle et" akışı (Rol 4 düzenler, `modules/simulasyon/`)
+
+Donanım olmadığı için demo uçtan uca simülasyonla çalışır. Arayüzdeki **"Deprem simüle et"** düğmesi (ya da `python -m modules.simulasyon.calistir --tohum 2026`) sırayla:
+
+1. **Deprem:** `python -m modules.toplanma.kandilli --cevrimdisi` (simüle M6.8, `deprem.json`).
+2. **Sayaç simülatörü (Rol 4):** Depremden önceki saatler için daire başına tüketim üretir (LCL eğrileri varsa onlardan, yoksa sentetik), `data/raw/sim/` altına. Her bina için "gerçek" doluluk da üretilir ama **sadece kamera simülatörüne ve test raporuna** gider, paylaşılmaz.
+3. **Kamera simülatörü (Rol 1):** O gerçek kişi sayısından gürültülü kamera sayımı → `data/raw/cache/bina_kamera.json` (4.10).
+4. **Afet ilanı:** Görevli onaylar (arayüzde onay penceresi); kilit açılır, denetim kaydına düşer.
+5. **Sayaç modeli + birleştirme (Rol 2):** Simüle tüketimden tahmin, kamera ile birleştirme → `binalar.json`.
+6. **Toplanma ve ihtiyaç:** `toplanma.run --cevrimdisi`, `lojistik.ihtiyac`.
+7. **Arayüz** yeni dosyaları okur; "Simülasyon" etiketi görünür (5.2.7).
+
+Kurallar: Her adım tek başına da çalışır ve eksik girdide `data/mock/`'a düşer. Aynı tohum aynı sonucu verir (prova ile demo aynı). Simülatörler daire düzeyinde veriyi sadece `data/raw/sim/` içinde tutar; paylaşılan çıktılar bina düzeyindedir (5.1.3). Simüle "gerçek" sayı ile tahmin arasındaki fark sunumda gösterilebilir ama **doğruluk kanıtı olarak sunulmaz** (5.2.7).
 
 ---
 

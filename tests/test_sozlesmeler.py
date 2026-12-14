@@ -97,3 +97,55 @@ def test_veri_durumu_sadece_izinli_degerler():
     assert VerisizBina(**v).veri_durumu == "yok"
     with _pytest.raises(ValidationError):
         VerisizBina(**v, veri_durumu="eski")
+
+
+# --- Apartman kapsamı: kamera + sayaç birleşimi (CLAUDE.md 4.1, 4.10, 5.1.7-8) ---
+
+def _kamerali_bina(**ek):
+    b = {"bina_id": "B050", "lat": 39.75, "lon": 39.49, "mahalle": "Kızılay", "daire_sayisi": 12,
+         "kisi_min": 18, "kisi_max": 32, "guven": 0.8, "hasar_olasiligi": 0.35}
+    b.update(ek)
+    return b
+
+
+def _bina_dosyasi(bina):
+    return {"meta": {"uretici": "rol2", "zaman": "2026-12-14T03:05:00", "sentetik": True, "afet_ilani": True},
+            "binalar": [bina], "verisiz_binalar": []}
+
+
+def test_birlesik_alanlar_gecerli():
+    dogrula("binalar.json", _bina_dosyasi(_kamerali_bina(
+        kamera_iceride=21, birlesik_min=19, birlesik_max=25, kaynak_uyumu="uyumlu")))
+
+
+def test_birlesik_aralik_ters_olamaz():
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", _bina_dosyasi(_kamerali_bina(birlesik_min=26, birlesik_max=20)))
+
+
+def test_birlesik_alanlar_birlikte_yazilir():
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", _bina_dosyasi(_kamerali_bina(birlesik_min=19)))
+
+
+def test_kucuk_binada_kamera_sayisi_yazilmaz():
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", _bina_dosyasi(_kamerali_bina(daire_sayisi=3, kisi_min=1, kisi_max=6,
+                                                             kamera_iceride=2)))
+
+
+def test_kaynak_uyumu_degerleri():
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", _bina_dosyasi(_kamerali_bina(kaynak_uyumu="bilinmiyor")))
+
+
+def test_bina_kamera_kilitli_alan_semasi():
+    dogrula("bina_kamera.json", {
+        "meta": {"uretici": "rol1", "zaman": "2026-12-14T03:00:00", "sentetik": True, "kaynak": "simulasyon"},
+        "binalar": [{"bina_id": "B012", "iceride": 21, "giren_toplam": 140, "cikan_toplam": 119,
+                     "gecis_sifirlamadan_beri": 259, "hata": None, "guncelleme": "2026-12-14T02:59:30"}]})
+
+
+def test_bina_kamera_paylasilan_dosyalarda_degil():
+    from modules.ortak import io
+    assert "bina_kamera.json" not in io.DOSYALAR

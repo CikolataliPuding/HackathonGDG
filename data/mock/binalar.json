@@ -19,7 +19,12 @@
       "veri_yasi_dk": 10,
       "veri_durumu": "guncel",
       "aktif_hane_min": 9,
-      "aktif_hane_max": 14
+      "aktif_hane_max": 14,
+      "kamera_iceride": 26,
+      "birlesik_min": 24,
+      "birlesik_max": 29,
+      "kaynak_uyumu": "uyumlu",
+      "kamera_guncelleme": "2026-12-14T02:59:30"
     },
     {
       "bina_id": "B002",
@@ -34,7 +39,12 @@
       "veri_yasi_dk": 17,
       "veri_durumu": "guncel",
       "aktif_hane_min": 2,
-      "aktif_hane_max": 3
+      "aktif_hane_max": 3,
+      "kamera_iceride": 0,
+      "birlesik_min": 0,
+      "birlesik_max": 11,
+      "kaynak_uyumu": "tutarsiz",
+      "kamera_guncelleme": "2026-12-14T02:58:10"
     },
     {
       "bina_id": "B003",
@@ -49,7 +59,8 @@
       "veri_yasi_dk": 96,
       "veri_durumu": "eski",
       "aktif_hane_min": 2,
-      "aktif_hane_max": 3
+      "aktif_hane_max": 3,
+      "kaynak_uyumu": "kamera_yok"
     },
     {
       "bina_id": "B004",
