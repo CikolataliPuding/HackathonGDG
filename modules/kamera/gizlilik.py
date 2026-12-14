@@ -13,6 +13,8 @@ Tek başına test: python -m modules.kamera.gizlilik   (q: çıkış, k: kutular
 """
 from __future__ import annotations
 
+import textwrap
+import weakref
 from pathlib import Path
 from typing import NamedTuple
 
@@ -29,6 +31,7 @@ HAAR_OLCEK = 1.1  # detectMultiScale scaleFactor
 HAAR_KOMSU = 5  # minNeighbors; düşürmek daha çok yakalar ama yanlış alarm artar
 HAAR_MIN_BOYUT = 30  # piksel; 640 px karede bundan küçük yüz aranmaz
 BIRLESTIRME_IOU = 0.2  # bu kadar örtüşen kutular (ör. ön + profil) tek kutuda birleşir
+AYNI_YUZ_IOU = 0.3  # MediaPipe ile bu kadar örtüşen profil kutusu aynı yüz sayılır ve atılır
 
 YAPISKAN_KARE = 15  # kaybolan yüz kaç kare daha bulanık tutulur (~0,5 sn @30 fps). Tracker kurulurken okunur.
 YAPISKAN_GENISLETME = 0.25  # hatırlanan kutu, baş hareket etmiş olabileceği için her yönde bu oranda büyütülür
@@ -55,7 +58,11 @@ DEMO_GIREN = (120, 220, 120)
 DEMO_CIKAN = (120, 160, 255)
 DEMO_ICERIDE = (255, 210, 120)
 JSON_PUNTO = 15
-JSON_SATIR = 19
+JSON_SATIR = 17
+DEMO_NOT = (90, 200, 255)  # sentetik notu: amber
+NOT_PUNTO = 14
+NOT_SATIR = 18
+NOT_SATIR_KARAKTER = 50  # orantılı fontta panele sığan yaklaşık harf sayısı
 
 Kutu = tuple[int, int, int, int]  # x, y, genişlik, yükseklik
 
@@ -103,6 +110,12 @@ def _birlesim(a: Kutu, b: Kutu) -> Kutu:
     return x0, y0, x1 - x0, y1 - y0
 
 
+def _ayni_yuz(a: Kutu, b: Kutu) -> bool:
+    """İki tespit aynı yüz mü: belirgin örtüşme ya da birinin merkezi ötekinin içinde."""
+    cx, cy = a[0] + a[2] / 2, a[1] + a[3] / 2
+    return _iou(a, b) > AYNI_YUZ_IOU or (b[0] <= cx <= b[0] + b[2] and b[1] <= cy <= b[1] + b[3])
+
+
 def _birlestir(adaylar: list[tuple[Kutu, str]]) -> list[tuple[Kutu, str]]:
     """Örtüşen tespitleri (ör. aynı yüz için ön + profil) kapsayan tek kutuya indirger."""
     sonuc: list[tuple[Kutu, str]] = []
@@ -120,11 +133,23 @@ def _birlestir(adaylar: list[tuple[Kutu, str]]) -> list[tuple[Kutu, str]]:
 
 
 def _cascade_yukle(dosya: str) -> cv2.CascadeClassifier:
-    yol = cv2.data.haarcascades + dosya
-    cascade = cv2.CascadeClassifier(yol)
+    """Haar cascade yükler; yüklenemezse RuntimeError.
+
+    OpenCV 5'te cv2.CascadeClassifier ana modülde yok (#8); AttributeError da aynı hataya çevrilir.
+    """
+    try:
+        yol = cv2.data.haarcascades + dosya
+        cascade = cv2.CascadeClassifier(yol)
+    except AttributeError as hata:
+        raise RuntimeError(f"bu OpenCV sürümünde ({cv2.__version__}) Haar cascade yok: {hata}") from hata
     if cascade.empty():
         raise RuntimeError(f"Haar cascade yüklenemedi: {yol}")
     return cascade
+
+
+def _yuz_tespiti_yok(neden: str) -> SystemExit:
+    # Gizlilik: hiçbir yüz dedektörü yoksa çalışmayı reddederiz; yüzü sansürsüz bırakan bir yol yok.
+    return SystemExit(f"Yüz tespiti kullanılamıyor, ham görüntü gösterilmez: {neden}")
 
 
 def _haar_calistir(cascade: cv2.CascadeClassifier, gri: np.ndarray) -> list[Kutu]:
@@ -135,20 +160,32 @@ def _haar_calistir(cascade: cv2.CascadeClassifier, gri: np.ndarray) -> list[Kutu
 
 
 class _YuzBulucu:
-    """MediaPipe (yoksa Haar ön) + Haar profil (iki yön). İlk kullanımda bir kez kurulur."""
+    """MediaPipe (yoksa Haar ön) + Haar profil (iki yön). İlk kullanımda bir kez kurulur.
+
+    Haar yüklenemezse (ör. OpenCV 5, #8) MediaPipe ile devam edilir, profil katmanı atlanır.
+    Ne MediaPipe ne Haar ön yüklenebiliyorsa SystemExit: yüz katmanı olmadan çalışılmaz.
+    """
 
     def __init__(self) -> None:
         self._mp_detector = None
         self._haar_on = None
-        self._haar_profil = _cascade_yukle("haarcascade_profileface.xml")
+        self._haar_profil = None
+        try:
+            self._haar_profil = _cascade_yukle("haarcascade_profileface.xml")
+            profil = " + Haar profil"
+        except RuntimeError as hata:
+            profil = f" (Haar profil yok: {hata})"
         try:
             self._mediapipe_kur()
             self.yontem = "mediapipe"
-            print(f"[kamera] Yüz tespiti: MediaPipe Tasks FaceDetector ({MODEL_YOLU.name}) + Haar profil")
-        except Exception as hata:  # model yok, paket yok ya da yüklenemedi
-            self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+            print(f"[kamera] Yüz tespiti: MediaPipe Tasks FaceDetector ({MODEL_YOLU.name}){profil}")
+        except Exception as mp_hata:  # model yok, paket yok ya da yüklenemedi
+            try:
+                self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+            except RuntimeError as haar_hata:
+                raise _yuz_tespiti_yok(f"MediaPipe: {mp_hata}; Haar: {haar_hata}") from haar_hata
             self.yontem = "haar"
-            print(f"[kamera] Yüz tespiti: OpenCV Haar ön + profil (MediaPipe kullanılamadı: {hata})")
+            print(f"[kamera] Yüz tespiti: OpenCV Haar ön{profil} (MediaPipe kullanılamadı: {mp_hata})")
 
     def _mediapipe_kur(self) -> None:
         if not MODEL_YOLU.exists():
@@ -170,13 +207,23 @@ class _YuzBulucu:
                 adaylar += [(k, "mediapipe") for k in self._mediapipe_bul(kare)]
             except Exception as hata:  # çalışırken bozulursa demo durmasın
                 print(f"[kamera] MediaPipe hata verdi, Haar ön'e geçiliyor: {hata}")
-                self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+                try:
+                    self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+                except RuntimeError as haar_hata:
+                    raise _yuz_tespiti_yok(f"MediaPipe: {hata}; Haar: {haar_hata}") from haar_hata
                 self.yontem = "haar"
 
         gri = cv2.equalizeHist(cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY))
         if self.yontem == "haar":
             adaylar += [(k, "haar") for k in _haar_calistir(self._haar_on, gri)]
-        adaylar += [(k, "profil") for k in self._profil_bul(gri)]
+        profiller = self._profil_bul(gri) if self._haar_profil is not None else []
+        if self.yontem == "mediapipe":
+            # MediaPipe kutusu yüze sıkı oturur; onunla büyük ölçüde örtüşen profil kutusu AYNI yüzdür ve birleşime
+            # girerse sansürü gereksiz büyütür, o yüzden atılır. Sadece kenardan değen profil ise yandaki başka bir
+            # kişinin (ör. kapıda üst üste binen, yana dönük) yüzü olabilir: kalır ve sansürlenir.
+            mp_kutulari = [k for k, _ in adaylar]
+            profiller = [p for p in profiller if not any(_ayni_yuz(p, m) for m in mp_kutulari)]
+        adaylar += [(k, "profil") for k in profiller]
         return _birlestir(adaylar)
 
     def _mediapipe_bul(self, kare: np.ndarray) -> list[Kutu]:
@@ -265,17 +312,63 @@ def _bolgeyi_anonimlestir(bolge: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(pikselli, (cekirdek, cekirdek), 0)
 
 
+_KAYNAK_ONCELIGI = ("mediapipe", "haar", "profil", "yapiskan")
+
+
+def _kesisenleri_birlestir(bolgeler: list[tuple[Kutu, frozenset[str]]]) -> list[tuple[Kutu, frozenset[str]]]:
+    """Kesişen bölgeleri, hepsini kapsayan tek dikdörtgende toplar (birleşen yeni kesişim kalmayana kadar).
+
+    Üst üste binen iki bölge ayrı ayrı pikselleştirilirse blok ızgaraları kayar ve yüz yamalı görünür;
+    birleşik bölge tek seferde anonimleştirilince sansür tek ve düzgün olur. Kaynak kümeleri de birleşir.
+    """
+    bolgeler = list(bolgeler)
+    degisti = True
+    while degisti:
+        degisti = False
+        for i in range(len(bolgeler)):
+            for j in range(i + 1, len(bolgeler)):
+                (a, ka), (b, kb) = bolgeler[i], bolgeler[j]
+                if _kesisim(a, b) > 0:
+                    bolgeler[i] = (_birlesim(a, b), ka | kb)
+                    del bolgeler[j]
+                    degisti = True
+                    break
+            if degisti:
+                break
+    return bolgeler
+
+
+# Bu karede yüz katmanının bulanıklaştırdığı bölgeler. bas_bolgelerini_bulaniklastir() aynı karede (aynı dizi
+# nesnesi) bunlarla kesişen baş bölgesini tek bölge olarak yeniden anonimleştirir. weakref: kare bellekten
+# silinince kayıt da geçersiz olur; başka bir karenin yüz kutuları yanlışlıkla kullanılmaz.
+_son_yuz_bolgeleri: tuple[weakref.ref, list[Kutu]] | None = None
+
+
+def _bu_karenin_yuz_bolgeleri(kare: np.ndarray) -> list[Kutu]:
+    if _son_yuz_bolgeleri is None or _son_yuz_bolgeleri[0]() is not kare:
+        return []
+    return _son_yuz_bolgeleri[1]
+
+
 def yuzleri_bulaniklastir(kare: np.ndarray) -> tuple[np.ndarray, list[SansurKutusu]]:
-    """bulaniklastir() ile aynı; ek olarak bulanıklaştırılan kutuları ve kaynaklarını da döner."""
+    """bulaniklastir() ile aynı; ek olarak bulanıklaştırılan bölgeleri ve kaynaklarını da döner.
+
+    Kesişen yüz kutuları (ör. MediaPipe + profil, yapışkan + yeni tespit) tek bölgede birleştirilir.
+    """
+    global _son_yuz_bolgeleri
     kare_y, kare_g = kare.shape[:2]
-    kutular: list[SansurKutusu] = []
+    adaylar = []
     for kutu, kaynak in _yapiskan_sansur().guncelle(_yuz_bulucu().bul(kare)):
-        x, y, g, h = _kirp(_buyut(kutu, KUTU_GENISLETME), kare_g, kare_y)
-        if g <= 0 or h <= 0:
-            continue
+        kirpik = _kirp(_buyut(kutu, KUTU_GENISLETME), kare_g, kare_y)
+        if kirpik[2] > 0 and kirpik[3] > 0:
+            adaylar.append((kirpik, frozenset({kaynak})))
+    kutular: list[SansurKutusu] = []
+    for (x, y, g, h), kaynaklar in _kesisenleri_birlestir(adaylar):
         # Yerinde değiştiriyoruz: bellekte yüzün net hâli kalmasın. Karenin geri kalanına dokunulmaz.
         kare[y : y + h, x : x + g] = _bolgeyi_anonimlestir(kare[y : y + h, x : x + g])
-        kutular.append(SansurKutusu(x, y, g, h, kaynak))
+        baskin = next(k for k in _KAYNAK_ONCELIGI if k in kaynaklar)
+        kutular.append(SansurKutusu(x, y, g, h, baskin))
+    _son_yuz_bolgeleri = (weakref.ref(kare), [(k.x, k.y, k.g, k.h) for k in kutular])
     return kare, kutular
 
 
@@ -288,12 +381,40 @@ def bulaniklastir(kare: np.ndarray) -> np.ndarray:
     return yuzleri_bulaniklastir(kare)[0]
 
 
+def _yuzu_bulunan_kisiler(bantlar: list[Kutu], yuzler: list[Kutu]) -> set[int]:
+    """Yüzü bu karede zaten sansürlenmiş kişilerin (bant) indeksleri.
+
+    Her yüz EN FAZLA BİR kişiye verilir: bandıyla kesişen ve yüz merkezi kişinin genişliği içinde kalan
+    adaylardan, bant merkezi yüz merkezine en yakın olana. Göğüste çıkan yanlış bir yüz bandla kesişmediği
+    için kimseye sayılmaz. Kapıda üst üste binen iki kişide öndekinin yüzü sadece öndekine sayılır; yana dönük
+    arkadakinin yüzü bulunamadıysa onun bandı uygulanmaya devam eder.
+    """
+    sahipli: set[int] = set()
+    for yuz in yuzler:
+        cx, cy = yuz[0] + yuz[2] / 2, yuz[1] + yuz[3] / 2
+        adaylar = [
+            (abs(cx - (bx + bg / 2)) + abs(cy - (by + bh / 2)), i)
+            for i, (bx, by, bg, bh) in enumerate(bantlar)
+            if bx <= cx <= bx + bg and _kesisim((bx, by, bg, bh), yuz) > 0
+        ]
+        if adaylar:
+            sahipli.add(min(adaylar)[1])
+    return sahipli
+
+
 def bas_bolgelerini_bulaniklastir(kare: np.ndarray, kisi_kutulari) -> np.ndarray:
     """Her kişi kutusunun (x1, y1, x2, y2) üst %25'ini (en az 40 px) aynı yöntemle bulanıklaştırır.
 
-    Birincil sansür: yan dönük ve uzak yüzleri de kapsar. Genişliğin tamamı alınır. Kare yerinde değişir.
+    Yüz katmanının kaçırdığı yan dönük ve uzak yüzler için emniyet. Genişliğin tamamı alınır. Kare yerinde değişir.
+    - Kişinin KENDİ yüzü bu karede yüz katmanınca zaten bulanıklaştırıldıysa bant uygulanmaz: kameraya yakın
+      kişide kutu omuzları da kapsadığı için bant yüzden çok daha geniş olur ("gereğinden fazla sansür").
+      Her yüz en fazla bir kişiye sayılır (_yuzu_bulunan_kisiler); üst üste binen iki kişide öndekinin yüzü
+      arkadakinin bandını iptal etmez.
+    - Bant, başka bir yüz bölgesiyle kesişirse ikisi tek bölge olarak bir kez anonimleştirilir (yamalı görüntü olmaz).
     """
     kare_y, kare_g = kare.shape[:2]
+    yuzler = _bu_karenin_yuz_bolgeleri(kare)
+    bantlar: list[Kutu] = []
     for x1, y1, x2, y2 in kisi_kutulari:
         # Kırpmadan önce, kutunun gerçek boyuna göre. Kutu 40 px'ten kısaysa bile 40 px kapatılır (gizlilik lehine).
         bas_yuksekligi = max(BAS_MIN_YUKSEKLIK, (float(y2) - float(y1)) * BAS_ORANI)
@@ -301,7 +422,16 @@ def bas_bolgelerini_bulaniklastir(kare: np.ndarray, kisi_kutulari) -> np.ndarray
         x1, x2 = max(0, int(x1)), min(kare_g, int(round(float(x2))))
         y1, y2 = max(0, int(y1)), min(kare_y, int(round(bas_alt)))
         if x2 > x1 and y2 > y1:
-            kare[y1:y2, x1:x2] = _bolgeyi_anonimlestir(kare[y1:y2, x1:x2])
+            bantlar.append((x1, y1, x2 - x1, y2 - y1))
+    sansurlu = _yuzu_bulunan_kisiler(bantlar, yuzler)
+    bas_bolgeleri = [b for i, b in enumerate(bantlar) if i not in sansurlu]
+    if not bas_bolgeleri:
+        return kare
+    adaylar = [(b, frozenset({"bas"})) for b in bas_bolgeleri]
+    adaylar += [(y, frozenset({"yuz"})) for y in yuzler]
+    for (x, y, g, h), kaynaklar in _kesisenleri_birlestir(adaylar):
+        if "bas" in kaynaklar:  # sadece yüz olan bölgeler zaten bulanık; dokunulmaz
+            kare[y : y + h, x : x + g] = _bolgeyi_anonimlestir(kare[y : y + h, x : x + g])
     return kare
 
 
@@ -382,17 +512,19 @@ def demo_ciz(
     *,
     cizgi_yonu: str = "yatay",
     cizgi_x: int | None = None,
+    not_metni: str | None = None,
 ) -> np.ndarray:
     """Tek pencerelik demo görüntüsü: solda bulanık kare + sanal çizgi + sayaçlar, sağda sunucuya giden JSON.
 
     Girdi kare değiştirilmez; yeni bir tuval döner. Yatay çizgi cizgi_y'de, dikey çizgi cizgi_x'te
-    (verilmezse kare ortasında) çizilir.
+    (verilmezse kare ortasında) çizilir. not_metni verilirse panelin altında vurgulu bir not olarak yazılır
+    (ör. hangi merkezlerin sentetik olduğu).
     """
     h, w = bulanik_kare.shape[:2]
     yukseklik = max(h, DEMO_MIN_YUKSEKLIK)
     tuval = np.full((yukseklik, w + DEMO_PANEL_GENISLIK, 3), DEMO_ARKA, np.uint8)
     tuval[:h, :w] = bulanik_kare
-    tuval[:, w:] = _json_paneli(json_metni, yukseklik)
+    tuval[:, w:] = _json_paneli(json_metni, yukseklik, not_metni)
 
     # Sayaç şeridi (üstte) ve gizlilik notu (altta): okunabilsin diye yarı saydam koyu zemin
     ust, alt = DEMO_SAYAC_SERIDI, h - DEMO_NOT_SERIDI
@@ -420,12 +552,12 @@ def demo_ciz(
     return tuval
 
 
-_panel_onbellek: dict[tuple[str, int], np.ndarray] = {}
+_panel_onbellek: dict[tuple[str, int, str | None], np.ndarray] = {}
 
 
-def _json_paneli(json_metni: str, yukseklik: int) -> np.ndarray:
+def _json_paneli(json_metni: str, yukseklik: int, not_metni: str | None = None) -> np.ndarray:
     """Sağ panel; JSON değişmedikçe yeniden çizilmez (JSON birkaç saniyede bir değişir)."""
-    anahtar = (json_metni, yukseklik)
+    anahtar = (json_metni, yukseklik, not_metni)
     if anahtar not in _panel_onbellek:
         panel = np.full((yukseklik, DEMO_PANEL_GENISLIK, 3), DEMO_PANEL_ARKA, np.uint8)
         cv2.line(panel, (0, 0), (0, yukseklik - 1), DEMO_SOLUK, 1)
@@ -433,10 +565,16 @@ def _json_paneli(json_metni: str, yukseklik: int) -> np.ndarray:
             _Yazi("Sunucuya giden veri", (DEMO_KENAR, DEMO_KENAR), 24, DEMO_YAZI),
             _Yazi("Görüntü yok, sadece sayılar", (DEMO_KENAR, DEMO_KENAR + 34), 15, DEMO_SOLUK),
         ]
-        json_ust = DEMO_KENAR + 68
+        alt_sinir = yukseklik - DEMO_KENAR
+        if not_metni:  # panelin altına, JSON'dan önce yer ayırarak
+            not_satirlari = textwrap.wrap(not_metni, NOT_SATIR_KARAKTER)
+            alt_sinir -= len(not_satirlari) * NOT_SATIR + 8
+            for i, satir in enumerate(not_satirlari):
+                yazilar.append(_Yazi(satir, (DEMO_KENAR, alt_sinir + 8 + i * NOT_SATIR), NOT_PUNTO, DEMO_NOT))
+        json_ust = DEMO_KENAR + 62
         # Eş aralıklı fontta bir harf ~0,55 punto genişliğinde
         maks_karakter = int((DEMO_PANEL_GENISLIK - 2 * DEMO_KENAR) / (JSON_PUNTO * 0.55))
-        maks_satir = (yukseklik - json_ust - DEMO_KENAR) // JSON_SATIR
+        maks_satir = (alt_sinir - json_ust) // JSON_SATIR
         for i, satir in enumerate(_json_satirlari(json_metni, maks_karakter, maks_satir)):
             yazilar.append(_Yazi(satir, (DEMO_KENAR, json_ust + i * JSON_SATIR), JSON_PUNTO, DEMO_JSON, True))
         _panel_onbellek.clear()  # sadece son paneli tut

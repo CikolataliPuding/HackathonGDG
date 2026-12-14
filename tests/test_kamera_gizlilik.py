@@ -38,6 +38,7 @@ def _durumu_sifirla(monkeypatch):
     """Modül düzeyindeki tekil dedektör ve yapışkan iz testler arasında taşınmasın."""
     monkeypatch.setattr(g, "_bulucu", None)
     monkeypatch.setattr(g, "_yapiskan", None)
+    monkeypatch.setattr(g, "_son_yuz_bolgeleri", None, raising=False)
 
 
 # --- Baş bölgesi sansürü (Adım 1) -----------------------------------------------
@@ -184,6 +185,8 @@ def test_mediapipe_modunda_profil_de_calisir(monkeypatch):
 def test_profil_cascade_dosyasi_var():
     import cv2
 
+    if not hasattr(cv2, "CascadeClassifier"):
+        pytest.skip(f"OpenCV {cv2.__version__} Haar cascade içermiyor (#8); modül MediaPipe ile çalışır")
     assert not cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml").empty()
 
 
@@ -262,3 +265,192 @@ def test_gizlilik_yuklenince_gercek_fonksiyonlar_doner():
     bulaniklastir, bas_bulaniklastir = sayim._gizlilik_fonksiyonlari()
     assert bulaniklastir is g.bulaniklastir
     assert bas_bulaniklastir is g.bas_bolgelerini_bulaniklastir
+
+
+# --- Tek ve düzgün sansür bölgesi: üst üste binen bloklar birleşir --------------------------
+
+
+def _degisen_dikdortgen(once, sonra):
+    ys, xs = np.nonzero(_degisen_maske(once, sonra))
+    return int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+
+
+def test_kesisenleri_birlestir_zincirleme():
+    # A, B ile; B, C ile kesişiyor; A ile C kesişmiyor -> hepsi tek bölge. D ayrı kalır.
+    a, b, c, d = (0, 0, 50, 50), (40, 0, 50, 50), (80, 0, 50, 50), (300, 300, 20, 20)
+    sonuc = g._kesisenleri_birlestir([(k, frozenset({str(i)})) for i, k in enumerate((a, b, c, d))])
+    assert sorted(sonuc) == sorted([((0, 0, 130, 50), frozenset({"0", "1", "2"})), (d, frozenset({"3"}))])
+
+
+def test_kesisen_yuz_kutulari_tek_bolgede_tek_gecis(monkeypatch):
+    # Aynı yüz için iki dedektörün kaydırmalı kutuları (ör. MediaPipe + profil)
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(300, 100, 100, 100), (340, 130, 100, 100)]]))
+    orj = _sahte_kare()
+    kare, kutular = g.yuzleri_bulaniklastir(orj.copy())
+    assert len(kutular) == 1, "aynı yüzde tek sansür bölgesi olmalı"
+    x, y, w, h = kutular[0][:4]
+    assert _degisen_dikdortgen(orj, kare) == (x, y, w, h)
+    beklenen = orj.copy()
+    beklenen[y : y + h, x : x + w] = g._bolgeyi_anonimlestir(orj[y : y + h, x : x + w])
+    assert np.array_equal(kare, beklenen), "birleşik bölge tek seferde anonimleştirilmeli (yamasız)"
+
+
+def test_yuzu_bulunan_yakin_kisiye_genis_bant_uygulanmaz(monkeypatch):
+    # Kameraya yakın kişi: YOLO kutusu omuzları kapsadığı için çok geniş (40..600). Yüz bandın içinde bulundu.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(260, 40, 120, 140)]]))
+    orj = _sahte_kare()
+    kare, yuzler = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(40, 30, 600, 360)])
+    assert np.array_equal(kare, yuz_sonrasi), "yüzü sansürlü kişiye omuz genişliğinde bant inmemeli"
+    assert _degisen_dikdortgen(orj, kare) == tuple(yuzler[0][:4]), "sansür sadece yüz bölgesi olmalı"
+
+
+def test_gogusteki_yanlis_yuz_bandi_iptal_etmez(monkeypatch):
+    # Yüz katmanı göğüste yanlış bir "yüz" buldu, gerçek yüzü kaçırdı: bant yine de uygulanmalı.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(320, 250, 60, 60)]]))
+    kare, _ = g.yuzleri_bulaniklastir(_sahte_kare())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(280, 60, 420, 340)])  # bant y 60..130
+    assert _degisen_maske(yuz_sonrasi, kare)[60:130, 280:420].all(), "baş bandı uygulanmalı"
+
+
+def test_bant_baska_kisinin_yuzuyle_kesisirse_tek_bolge_olur(monkeypatch):
+    # Yüz, kişi kutusunun genişliği dışında merkezli (yandaki başka birinin yüzü) ama bantla kesişiyor.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(400, 90, 80, 80)]]))
+    orj = _sahte_kare()
+    kare, yuzler = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(280, 60, 420, 340)])
+    yx, yy, yw, yh = yuzler[0][:4]
+    birlesik = g._birlesim((280, 60, 140, 70), (yx, yy, yw, yh))
+    x, y, w, h = birlesik
+    beklenen = yuz_sonrasi.copy()
+    beklenen[y : y + h, x : x + w] = g._bolgeyi_anonimlestir(yuz_sonrasi[y : y + h, x : x + w])
+    assert np.array_equal(kare, beklenen), "yüz ve baş bölgesi tek bölge olarak bir kez anonimleştirilmeli"
+    assert not _degisen_maske(orj, kare)[:, :x].any(), "birleşik bölgenin dışı değişmemeli"
+
+
+def test_kesismeyen_yuz_bolgesine_bas_sansuru_dokunmaz(monkeypatch):
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(40, 120, 80, 80)]]))
+    kare, _ = g.yuzleri_bulaniklastir(_sahte_kare())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(400, 60, 520, 340)])
+    assert np.array_equal(kare[:, :300], yuz_sonrasi[:, :300]), "uzaktaki yüz bölgesi yeniden işlenmemeli"
+    assert _degisen_dikdortgen(yuz_sonrasi, kare) == (400, 60, 120, 70)
+
+
+def test_baska_karenin_yuz_bolgeleri_kullanilmaz(monkeypatch):
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(300, 120, 80, 80)]]))
+    g.yuzleri_bulaniklastir(_sahte_kare())  # A karesi; yüz bölgesi kaydedildi
+    orj = _sahte_kare()
+    b = orj.copy()  # B karesi: yüz katmanından geçmedi
+    g.bas_bolgelerini_bulaniklastir(b, [(280, 60, 420, 340)])
+    assert _degisen_dikdortgen(orj, b) == (280, 60, 140, 70), "A'nın yüz kutusu B'de birleşime girmemeli"
+
+
+def test_mediapipe_ile_ortusen_profil_kutusu_sansuru_buyutmez(monkeypatch):
+    b = _bulucu_kur("mediapipe")
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    # Profil: biri MediaPipe yüzüyle örtüşüyor (daha büyük, kaymış), biri uzakta (MediaPipe'ın kaçırdığı yüz)
+    monkeypatch.setattr(b, "_profil_bul", lambda gri: [(90, 80, 130, 130), (450, 100, 60, 60)])
+    sonuc = b.bul(np.zeros((360, 640, 3), np.uint8))
+    assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((450, 100, 60, 60), "profil")]
+
+
+# --- Kapıda üst üste binen iki kişi: öndekinin yüzü arkadakinin (yana dönük) bandını iptal etmemeli ---
+
+
+def test_ust_uste_iki_kiside_yana_donugun_basi_sansurlenir(monkeypatch):
+    # Öndeki kişinin yüzü bulundu; arkadaki yana dönük, yüz katmanı onu kaçırdı. Öndekinin yüz merkezi
+    # arkadakinin genişliği içinde ve bandıyla kesişiyor: eski kod bu yüzden arkadakinin bandını atlıyordu.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(320, 120, 80, 80)]]))
+    orj = _sahte_kare()
+    kare, _ = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    on, arka = (250, 100, 450, 460), (300, 50, 480, 400)  # arkadakinin bandı y 50..138
+    g.bas_bolgelerini_bulaniklastir(kare, [on, arka])
+    assert _degisen_maske(yuz_sonrasi, kare)[50:100, 300:480].all(), "arkadakinin başı sansürlenmeli"
+    assert not _degisen_maske(yuz_sonrasi, kare)[140:190, 250:300].any(), "öndekine geniş bant inmemeli"
+
+
+def test_her_yuz_tek_kisiye_sayilir():
+    on, arka = (250, 100, 200, 90), (300, 50, 180, 88)
+    assert g._yuzu_bulunan_kisiler([on, arka], [(304, 104, 112, 112)]) == {0}
+    assert g._yuzu_bulunan_kisiler([on, arka], []) == set()
+    # İki yüz bulunduysa ikisi de sansürlü sayılır
+    assert g._yuzu_bulunan_kisiler([on, arka], [(304, 104, 112, 112), (420, 55, 50, 60)]) == {0, 1}
+
+
+def test_mediapipe_yuzune_kenardan_degen_profil_kalir(monkeypatch):
+    # Yan yana duran iki kişi: profil kutusu MediaPipe yüzüne sadece kenardan değiyor, ayrı bir yüz.
+    b = _bulucu_kur("mediapipe")
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    monkeypatch.setattr(b, "_profil_bul", lambda gri: [(170, 90, 70, 80)])
+    sonuc = b.bul(np.zeros((360, 640, 3), np.uint8))
+    assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((170, 90, 70, 80), "profil")]
+    assert not g._ayni_yuz((170, 90, 70, 80), (100, 100, 80, 80))
+
+
+# --- #8: Haar yüklenemezse (OpenCV 5) çökme yok; hiç yüz dedektörü yoksa çalışma da yok ------
+
+
+def _haar_kaldir(monkeypatch):
+    """OpenCV 5 taklidi: cv2.CascadeClassifier ana modülde yok."""
+    monkeypatch.delattr(g.cv2, "CascadeClassifier")
+
+
+def _mediapipe_kurulsun(monkeypatch, basarili: bool):
+    def kur(self):
+        if not basarili:
+            raise FileNotFoundError("model yok")
+
+    monkeypatch.setattr(g._YuzBulucu, "_mediapipe_kur", kur)
+
+
+def test_haar_yoksa_mediapipe_ile_devam_eder(monkeypatch, capsys):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    b = g._YuzBulucu()
+    assert b.yontem == "mediapipe" and b._haar_profil is None
+    assert "Haar profil yok" in capsys.readouterr().out, "hangi katmanın eksik olduğu konsola yazılmalı"
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    assert b.bul(np.zeros((360, 640, 3), np.uint8)) == [((100, 100, 80, 80), "mediapipe")]
+
+
+def test_haar_yokken_bulaniklastir_mediapipe_ile_calisir(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    monkeypatch.setattr(g._YuzBulucu, "_mediapipe_bul", lambda self, kare: [(300, 100, 100, 100)], raising=False)
+    orj = _sahte_kare()
+    kare, kutular = g.yuzleri_bulaniklastir(orj.copy())
+    assert [k.kaynak for k in kutular] == ["mediapipe"]
+    assert _degisen_maske(orj, kare)[100:200, 300:400].all()
+
+
+def test_haar_ve_mediapipe_yoksa_calismayi_reddeder(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, False)
+    with pytest.raises(SystemExit, match="ham görüntü gösterilmez"):
+        g.bulaniklastir(_sahte_kare())
+
+
+def test_mediapipe_calisirken_bozulur_ve_haar_yoksa_durur(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    b = g._YuzBulucu()
+
+    def bozuk(kare):
+        raise RuntimeError("çıkarım hatası")
+
+    monkeypatch.setattr(b, "_mediapipe_bul", bozuk, raising=False)
+    with pytest.raises(SystemExit, match="ham görüntü gösterilmez"):
+        b.bul(np.zeros((360, 640, 3), np.uint8))
+
+
+def test_mediapipe_yoksa_haar_on_ve_profil_kullanilir(monkeypatch):
+    if not hasattr(g.cv2, "CascadeClassifier"):
+        pytest.skip("bu OpenCV'de Haar yok")
+    _mediapipe_kurulsun(monkeypatch, False)
+    b = g._YuzBulucu()
+    assert b.yontem == "haar" and b._haar_on is not None and b._haar_profil is not None
