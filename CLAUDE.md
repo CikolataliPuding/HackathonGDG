@@ -1,0 +1,399 @@
+# CLAUDE.md — AYAZ
+
+Bu dosya, bu repoda çalışan Claude Code (ve ekip) için proje rehberidir. Kod yazmadan önce bu dosyayı oku. Buradaki **veri sözleşmeleri** ve **değişmez kurallar** ekipteki dört kişinin paralel çalışabilmesinin temelidir; tek taraflı değiştirme.
+
+---
+
+## 1. Proje özeti
+
+**AYAZ: Kış Depremi İçin Hayatta Kalma Planlama Sistemi**
+GDG Erzincan Akıllı Şehir Hackathonu, Aralık 2026. Toplam süre ~10 saat, 4 kişilik ekip, donanım yok, demo yazılımla yapılacak.
+
+Kışın gece olan bir depremden sonra insanların soğuktan ölmesini önlemek için bir karar destek sistemi:
+
+1. **Deprem anı:** Temsili bir Erzincan mahallesinde, zemin duyarlılığına göre ağırlıklandırılmış hasar senaryosu ve "bu geceki" hava durumu.
+2. **Kim nerede?** Akıllı sayaç verisinden bina başına güven aralıklı kişi tahmini. Gizliliği koruyan acil durum kilidiyle.
+3. **Risk:** Mahalle başına soğuk riski kademesi (Kritik / Yüksek / Orta).
+4. **Isınma merkezi:** Okul, cami ve spor salonlarına kapasiteye göre yönlendirme.
+5. **Lojistik (ek iş):** Soba ve jeneratör dağıtımı; kar, enkaz ve sıvılaşma riski olan yolları atlayan rota (AGİS uyarlaması).
+6. **Merkez doluluğu:** Isınma merkezine giren kişileri görüntüyü cihazda anonimleştiren bir kamerayla saymak.
+
+Ayrıntılı proje dokümanı: `docs/AYAZ-proje-dokumani-v2.pdf`
+
+---
+
+## 2. Roller ve sahiplik
+
+Her rol kendi klasöründe çalışır. Başkasının klasöründe değişiklik gerekiyorsa önce o kişiye haber ver.
+
+| Rol | Sorumluluk | Sahip olduğu klasör | Ürettiği dosya |
+|---|---|---|---|
+| Rol 1 | Kamera: KVKK uyumlu giriş/çıkış sayımı | `modules/kamera/` | `data/shared/merkez_doluluk.json` |
+| Rol 2 | Akıllı sayaç: doluluk tahmini, acil durum kilidi, denetim kaydı | `modules/sayac/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json` |
+| Rol 3 | Zemin katmanı, ısınma merkezleri, risk, atama | `modules/toplanma/` | `data/shared/mahalleler.json`, `data/shared/merkezler.json`, `data/shared/atamalar.json` |
+| Rol 4 | Entegrasyon, ortak kod, Streamlit arayüzü, sunum; diğerlerine destek | `app/`, `modules/ortak/`, `data/mock/` | (Tüm dosyaları okur) |
+
+**Ek işler** (sadece 18:00 kontrol noktası geçildiyse): AGİS rotası ve sıvılaşmaya göre yol cezası. Bitiren alır; varsayılan olarak Rol 1 ve Rol 3.
+
+---
+
+## 3. Repo yapısı
+
+```
+ayaz/
+├── CLAUDE.md
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── config.py                  # Senaryo sabitleri (Bölüm 6)
+├── app/
+│   └── streamlit_app.py       # Rol 4: ana uygulama
+├── modules/
+│   ├── ortak/                 # Rol 4: şemalar, JSON okuma/yazma yardımcıları
+│   │   ├── schemas.py
+│   │   └── io.py
+│   ├── kamera/                # Rol 1
+│   │   └── run.py
+│   ├── sayac/                 # Rol 2
+│   │   ├── veri.py            # Veri seti yükleme veya sentetik üretim
+│   │   ├── model.py           # Taban yük, aktif kullanım, doluluk olasılığı
+│   │   ├── kilit.py           # Acil durum kilidi ve denetim kaydı
+│   │   └── run.py
+│   ├── toplanma/              # Rol 3
+│   │   ├── zemin.py           # Mahalle zemin ağırlıkları, hasar olasılığı
+│   │   ├── merkezler.py       # OSM'den merkezler ve kapasite
+│   │   ├── risk.py            # Risk kademesi
+│   │   ├── atama.py           # Mahalle -> merkez atama
+│   │   └── run.py
+│   └── lojistik/              # Ek iş: AGİS rotası
+├── data/
+│   ├── mock/                  # Sahte örnek JSON'lar (repoya girer)
+│   ├── shared/                # Modüllerin gerçek çıktıları (repoya girmez)
+│   └── raw/                   # İndirilen veri setleri (repoya ASLA girmez)
+├── docs/
+└── tests/
+```
+
+`.gitignore` en az şunları içermeli: `data/raw/`, `data/shared/`, `*.mp4`, `*.avi`, `*.jpg`, `*.png` (sadece `docs/` hariç), `__pycache__/`, `.venv/`, `.env`.
+
+---
+
+## 4. Veri sözleşmeleri (en önemli bölüm)
+
+Modüller birbirini **sadece** `data/shared/` altındaki JSON dosyaları üzerinden görür. Doğrudan birbirinin fonksiyonunu çağırmaz. Böylece herkes diğerlerini beklemeden `data/mock/` altındaki sahte dosyalarla çalışabilir.
+
+**Kurallar:**
+- Bir alanı eklemek serbesttir; **mevcut bir alanı silmek ya da yeniden adlandırmak yasak.** Gerekirse önce ekiple konuş, sonra `modules/ortak/schemas.py`, `data/mock/` ve bu bölümü aynı committe güncelle.
+- Her dosya en üstte bir `meta` nesnesi taşır: `{"uretici": "rol2", "zaman": "2026-12-14T03:05:00", "sentetik": true}`.
+- Dosyalar UTF-8. Koordinatlar WGS84 ondalık derece. Zamanlar ISO 8601, Türkiye saati.
+- Dosyaları atomik yaz: önce geçici dosyaya yaz, sonra yeniden adlandır. Böylece arayüz yarım dosya okumaz. `modules/ortak/io.py` içindeki `yaz_json()` bunu yapar.
+
+### 4.1 `binalar.json` (Rol 2 yazar)
+
+Afet ilanı **yoksa** `binalar` listesi boş olmalıdır (Bölüm 5).
+
+```json
+{
+  "meta": {"uretici": "rol2", "zaman": "...", "sentetik": true, "afet_ilani": true},
+  "binalar": [
+    {
+      "bina_id": "B001",
+      "lat": 39.7500,
+      "lon": 39.4900,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 12,
+      "kisi_min": 18,
+      "kisi_max": 32,
+      "guven": 0.80,
+      "hasar_olasiligi": 0.35
+    }
+  ]
+}
+```
+
+- `kisi_min` / `kisi_max`: güven aralığı. Tek bir kesin sayı **yazma**.
+- `hasar_olasiligi`: Rol 3'ün `mahalleler.json` dosyasındaki zemin ağırlığından gelir. Rol 2 bunu okuyup binaya kopyalar.
+- **Daire düzeyinde alan yasaktır** (Bölüm 5).
+
+### 4.2 `denetim_kaydi.json` (Rol 2 yazar)
+
+```json
+{
+  "meta": {"uretici": "rol2", "zaman": "..."},
+  "kayitlar": [
+    {"zaman": "2026-12-14T03:05:12", "kim": "AFAD-Koordinasyon", "islem": "kilit_acildi", "bina_id": null, "gerekce": "Afet ilanı"},
+    {"zaman": "2026-12-14T03:06:40", "kim": "AFAD-Koordinasyon", "islem": "okuma", "bina_id": "B001", "gerekce": "Arama kurtarma önceliklendirme"}
+  ]
+}
+```
+
+Kayıtlara sadece ekleme yapılır; kayıt silinmez ya da değiştirilmez.
+
+### 4.3 `mahalleler.json` (Rol 3 yazar)
+
+```json
+{
+  "meta": {"uretici": "rol3", "zaman": "...", "sentetik": false},
+  "mahalleler": [
+    {
+      "mahalle": "Kızılay",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.14,
+      "ruzgar_sogugu_c": -22,
+      "risk_kademesi": "Kritik"
+    }
+  ]
+}
+```
+
+- `zemin_duyarliligi`: `"yuksek" | "orta" | "dusuk"`.
+- `risk_kademesi`: `"Kritik" | "Yüksek" | "Orta"`. **Dakika cinsinden süre alanı yoktur ve eklenmeyecek.**
+
+### 4.4 `merkezler.json` (Rol 3 yazar)
+
+```json
+{
+  "meta": {"uretici": "rol3", "zaman": "..."},
+  "merkezler": [
+    {"merkez_id": "M01", "ad": "Örnek İlkokulu", "tur": "okul", "lat": 39.75, "lon": 39.49, "kapasite": 300}
+  ]
+}
+```
+
+`tur`: `"okul" | "cami" | "spor_salonu" | "diger"`.
+
+### 4.5 `merkez_doluluk.json` (Rol 1 yazar)
+
+```json
+{
+  "meta": {"uretici": "rol1", "zaman": "...", "kaynak": "webcam"},
+  "merkezler": [
+    {"merkez_id": "M01", "iceride": 212, "giren_toplam": 240, "cikan_toplam": 28, "guncelleme": "2026-12-14T03:40:02"}
+  ]
+}
+```
+
+Kapasite bilgisi bu dosyada yok, `merkezler.json`'dan alınır. Demoda tek webcam tek bir merkezi temsil eder (varsayılan `M01`); diğer merkezler sahte değerle kalabilir.
+
+### 4.6 `atamalar.json` (Rol 3 yazar)
+
+```json
+{
+  "meta": {"uretici": "rol3", "zaman": "..."},
+  "atamalar": [
+    {"mahalle": "Kızılay", "risk_kademesi": "Kritik", "merkez_id": "M01", "kisi": 120, "mesafe_m": 850}
+  ],
+  "uyarilar": ["M02 kapasitesinin %90'ına ulaştı, yeni gelenler M03'e yönlendiriliyor"]
+}
+```
+
+---
+
+## 5. Değişmez kurallar
+
+Bu kurallar projenin hikâyesinin ta kendisi. Zaman baskısı altında bile esnetme.
+
+### 5.1 Gizlilik
+
+1. **Kamera görüntüsü diske yazılmaz, ağa gönderilmez.** Kare bellekte işlenir; dışarı çıkan tek şey sayılardır. Demo ekranında gösterilen görüntü zaten bulanıklaştırılmış olmalı.
+2. **Sayaç modülü afet ilanı yokken `binalar` listesini boş üretir.** Normal günde hiçbir doluluk tahmini dışarı çıkmaz.
+3. **Paylaşılan çıktıda daire veya kişi düzeyinde bilgi olmaz.** En küçük birim binadır.
+4. **Kilit açıkken her okuma `denetim_kaydi.json`'a yazılır.** Kaydı silen ya da değiştiren kod yazılmaz.
+5. Kilit belirli bir süre sonra otomatik kapanır (`config.KILIT_SURESI_DK`).
+6. Ham veri setleri (`data/raw/`) repoya girmez.
+
+### 5.2 Dürüstlük
+
+1. **Kesin hayatta kalma süresi verilmez.** Sadece risk kademesi.
+2. Kişi tahmini her zaman **aralık** olarak gösterilir.
+3. Sentetik veri kullanılıyorsa arayüzde görünür bir **"Sentetik veri"** etiketi olur (`meta.sentetik == true` ise).
+4. Zemin katmanı "zemin duyarlılığı ağırlığı" olarak adlandırılır, **bina hasar tahmini olarak sunulmaz.**
+5. YerNabzı (uydu ile zemin izleme) yapılmış bir iş olarak değil, **yol haritası** olarak sunulur. "Bu sistem olsaydı kimse ölmezdi" gibi cümleler kullanılmaz.
+
+---
+
+## 6. Senaryo sabitleri (`config.py`)
+
+Bütün modüller aynı senaryoyu kullanır. Sabitleri modüllere gömme, buradan oku.
+
+```python
+DEPREM_ZAMANI = "2026-12-14T03:00:00"
+HAVA_SICAKLIK_C = -15
+HAVA_RUZGAR_KMH = 20
+MERKEZ_LAT, MERKEZ_LON = 39.75, 39.49   # Erzincan merkez (yaklaşık), harita başlangıcı
+KILIT_SURESI_DK = 120
+GUVEN_DUZEYI = 0.80
+
+# Özşahin ve Eroğlu (2019) — deprem duyarlılığı en yüksek mahalleler
+YUKSEK_DUYARLI_MAHALLELER = ["Atatürk", "İnönü", "Karaağaç", "Kızılay", "Yenimahalle"]
+ZEMIN_AGIRLIGI = {"yuksek": 1.0, "orta": 0.6, "dusuk": 0.3}
+TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağırlıkla ölçeklenir
+```
+
+---
+
+## 7. Modül özellikleri
+
+### 7.1 Rol 1 — `modules/kamera/`
+
+**Amaç:** Isınma merkezinin kapısındaki kameradan, kimseyi kaydetmeden kaç kişinin içeride olduğunu saymak.
+
+- Webcam (`cv2.VideoCapture(0)`) ile kare al.
+- Yüzleri MediaPipe ile tespit edip güçlü bir şekilde bulanıklaştır (Gauss ya da pikselleştirme). Bulanıklaştırma, kare başka herhangi bir işleme girmeden önce yapılır.
+- Kişi tespiti ve takibi: YOLO (`ultralytics`, küçük model) ya da MediaPipe. Ekranda sanal bir çizgi; çizgiyi yukarıdan aşağı geçen "giren", tersi "çıkan".
+- Birkaç saniyede bir `merkez_doluluk.json` yaz.
+- Demo görünümü: solda bulanık canlı görüntü ve sayaç, sağda "sunucuya giden veri" (sadece JSON).
+- **Bonus:** Bulanık karelerde bir yüz tanıma modelinin kişiyi tanıyıp tanıyamadığını ölç; oran sunuma girer.
+- Performans: Kare boyutunu küçült (ör. 640 piksel genişlik); her kareye tespit yapmak gerekmez.
+
+### 7.2 Rol 2 — `modules/sayac/`
+
+**Amaç:** Akıllı sayaç verisinden, depremden önceki saatlere bakarak her binada kaç kişi olabileceğini güven aralığıyla tahmin etmek.
+
+**Veri (`veri.py`), ilk 45 dakika:**
+1. IDEAL (İngiltere, 255 hane, elektrik ve gaz) ya da ECO (İsviçre, doluluk etiketli) veri setine erişmeyi dene; `data/raw/` altına indir.
+2. Erişilemezse **etiketli sentetik veri üret.** Her ev için taban yük (buzdolabı, modem), akşam aktif kullanım olayları (ışık, ocak, TV), uyku saati ve bazı evlerde "tatilde, boş" günler olsun. Etiket: her saat için `dolu: 0/1`.
+3. Karar 13:15'te verilir ve `meta.sentetik` buna göre yazılır.
+
+**Model (`model.py`):**
+1. `taban_yuk`: Son birkaç haftanın %5'lik dilimi.
+2. `aktif = tuketim - taban_yuk` (negatifler sıfırlanır).
+3. Özellikler: akşam penceresinde (18:00–00:00) aktif enerji, son aktivite zamanı ile deprem arasındaki fark, son 3 gündeki aktif gün sayısı, bugünkü desenin evin normal desenine benzerliği.
+4. Sınıflandırıcı: lojistik regresyon ya da küçük bir random forest → `p_dolu`.
+5. **Gece tuzağı:** Deprem anındaki tüketim seviyesini tek başına özellik olarak kullanma; uyuyan dolu ev ile boş ev o anda aynı görünür.
+6. Bina toplamı: daireler bağımsız Bernoulli × hane büyüklüğü; simülasyon (ör. 2.000 tekrar) ile %80 aralık → `kisi_min`, `kisi_max`.
+7. Doğrulama: dolu/boş ayrımı için doğruluk ve F1; sunuma girecek tek sayı burada üretilir.
+
+**Kilit (`kilit.py`):**
+- `afet_ilan_et(kim, gerekce)`: kilidi açar, kayıt düşer.
+- `binalari_oku(kim, gerekce)`: kilit açıksa bina düzeyinde sonuç döner ve her çağrıyı kaydeder; kapalıysa boş liste.
+- Kilit `KILIT_SURESI_DK` sonra otomatik kapanır.
+
+### 7.3 Rol 3 — `modules/toplanma/`
+
+**İlk iş (12:30–13:15): zemin katmanı (`zemin.py`)**
+- `config.YUKSEK_DUYARLI_MAHALLELER` "yuksek", geri kalan mahalleler varsayılan olarak "orta".
+- `hasar_olasiligi = TABAN_HASAR_OLASILIGI * ZEMIN_AGIRLIGI[duyarlilik]`.
+- Mahalle sınırları OSM'de varsa poligon, yoksa mahalle adına göre elle atama.
+
+**Merkezler (`merkezler.py`):**
+- OSMnx ile Erzincan merkezinden `amenity=school`, `amenity=place_of_worship` (`religion=muslim`), `leisure=sports_centre` / `sports_hall` çek.
+- Kapasite: bina alanı varsa alan/2 m², yoksa tür bazlı sabit (okul 300, cami 150, spor salonu 500). Bunların kaba varsayımlar olduğunu kodda yorumla belirt.
+- İnternet yoksa ya da OSM yavaşsa: `data/mock/merkezler.json` ile devam et.
+
+**Risk (`risk.py`):**
+- Rüzgâr soğuğu: standart formül (sıcaklık ve rüzgâr hızından).
+- Basit puan: rüzgâr soğuğu, yaşlı oranı ve hasar olasılığının normalize edilmiş ağırlıklı toplamı → eşiklerle "Kritik / Yüksek / Orta".
+- Yaşlı oranı: ilçe düzeyi veri ya da makul sabit; kaynağı yorumda belirt.
+
+**Atama (`atama.py`):**
+- Önce Kritik mahalleler. Her mahalle, kapasitesi olan en yakın merkeze (açgözlü).
+- `merkez_doluluk.json` okunur; doluluk kapasitenin %90'ını geçerse yeni gelenler bir sonraki merkeze, `uyarilar` listesine mesaj eklenir.
+- Zaman kalırsa PuLP ile toplam mesafeyi en aza indiren sürüm.
+
+### 7.4 Rol 4 — `app/` ve `modules/ortak/`
+
+**İlk iş (12:30–12:45):** Repo iskeleti, `schemas.py`, `io.py`, `config.py` ve `data/mock/` altında Bölüm 4'teki her dosya için sahte örnek.
+
+**Arayüz (`app/streamlit_app.py`):**
+- Streamlit + `streamlit-folium`.
+- Üstte: "Normal gün" / "DEPREM" anahtarı, senaryo saati ve sıcaklığı, gerekiyorsa "Sentetik veri" etiketi.
+- Harita katmanları (açılıp kapanabilir): mahalle hasar ve risk renkleri, bina kişi aralıkları, merkezler ve doluluk çubukları, atama okları, (ek iş) rota.
+- Yan panel sekmeleri: Kim nerede? · Risk · Merkezler · Denetim kaydı · Kamera.
+- Veriyi her zaman önce `data/shared/`'dan, yoksa `data/mock/`'tan oku. Böylece bir modül çökse bile demo açılır.
+- Otomatik yenileme: birkaç saniyede bir JSON'ları yeniden oku.
+
+**Sunum:** 3 dakikalık demo akışı (proje dokümanı, Bölüm 7), vizyon slaytı (Bölüm 8), jüri soruları (Bölüm 10).
+
+---
+
+## 8. Kurulum ve çalıştırma
+
+Python 3.11 önerilir.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# Modüller (her biri data/shared/ altına yazar)
+python -m modules.sayac.run
+python -m modules.toplanma.run
+python -m modules.kamera.run     # webcam açar
+
+# Arayüz
+streamlit run app/streamlit_app.py
+```
+
+`requirements.txt` başlangıç listesi:
+
+```
+streamlit
+streamlit-folium
+folium
+pandas
+numpy
+scikit-learn
+osmnx
+networkx
+opencv-python
+mediapipe
+ultralytics
+pulp
+pydantic
+requests
+```
+
+Bir paket kurulamazsa (ör. `mediapipe`), o modülün sahibine haber ver ve sahte dosyayla devam et. Kimse kurulumla bir saatten fazla uğraşmasın.
+
+---
+
+## 9. Çalışma düzeni
+
+**Git:**
+- Her rolün kendi dalı var: `rol1-kamera`, `rol2-sayac`, `rol3-toplanma`, `rol4-arayuz`.
+- Küçük ve sık commit. `main`'e birleştirmeyi Rol 4 yapar.
+- 18:00'den sonra `main`'e sadece çalıştığı doğrulanmış değişiklik girer. 19:30'dan sonra sadece hata düzeltme.
+- Commit mesajı: `[rol2] taban yük hesabı eklendi` gibi.
+
+**Kod:**
+- Fonksiyon ve değişken adları Türkçe veya İngilizce olabilir, ama bir modül içinde tutarlı ol. JSON alan adları Bölüm 4'teki gibi kalır.
+- Her `run.py` tek başına çalışabilmeli ve eksik girdi dosyası varsa `data/mock/`'a düşmeli.
+- Ağır bağımlılık ekleme; eklersen `requirements.txt`'i aynı committe güncelle.
+- Sihirli sayıları `config.py`'ye koy.
+
+**Kontrol noktaları:**
+
+| Saat | Olması gereken |
+|---|---|
+| 12:45 | Veri sözleşmeleri kesin, `data/mock/` dolu |
+| 13:15 | Rol 2 veri kararını verdi; Rol 3 zemin katmanını bitirdi |
+| 15:30 | Her modül kendi JSON'unu üretiyor (girdileri sahte olsa da) |
+| 18:00 | **Entegrasyon tamam, ana özellikler donduruldu.** Ek işler ancak şimdi başlar |
+| 19:30 | **Kod dondu.** Sadece demo cilası ve hata düzeltme |
+| 20:00–21:30 | Sunum ve en az iki tam prova |
+
+18:00'de ana akış uçtan uca çalışmıyorsa ek işlere başlanmaz; bütün ekip entegrasyona döner.
+
+---
+
+## 10. Claude Code için notlar
+
+- Bir görev verildiğinde önce hangi rolün klasöründe çalıştığını belirle ve o rolün sözleşmelerine uy.
+- Bölüm 4'teki bir alanı silmeni ya da yeniden adlandırmanı gerektiren bir istek gelirse, yapmadan önce bunun diğer üç modülü bozacağını söyle.
+- Bölüm 5'teki kuralları ihlal edecek bir kısayol önerme: kareyi diske yazmak, daire düzeyinde çıktı, dakika cinsinden süre, sentetik veriyi gerçekmiş gibi göstermek gibi.
+- Her yeni modül kodu, girdi dosyası yoksa `data/mock/`'a düşen bir yedekle yazılsın.
+- Uzun süren işlemlerde (OSM indirme, model eğitimi) ilerleme yazdır ve sonucu önbelleğe al (`data/raw/cache/`).
+- Kesin bilmediğin bir dış bilgiyi (veri seti adresi, API uç noktası) uydurma; kontrol edilmesi gerektiğini belirt.
+
+---
+
+## 11. Kaynaklar
+
+- ur Rehman U (2026). Benchmarking energy management models for smart cities. *Electrical Engineering* 108:478. https://doi.org/10.1007/s00202-026-03811-x
+- Özşahin E, Eroğlu İ (2019). Erzincan kentinde yerel zemin özelliklerinin deprem duyarlılığına etkisi. *Doğal Afetler ve Çevre Dergisi* 5(1):41–57. https://doi.org/10.21324/dacd.428012
+- Subaşı Duman E, İkizler S (2014). Assessment of liquefaction potential of Erzincan Province and its vicinity, Turkey. *Natural Hazards* 73(3):1863–1887. https://doi.org/10.1007/s11069-014-1170-z
+- Büyükakpınar P ve ark. (2025). Seismic, field, and remote sensing analysis of the 13 February 2024 Çöpler gold mine landslide, Erzincan, Türkiye. *The Seismic Record* 5(2):165–174. https://doi.org/10.1785/0320250007
+- Pullinger M ve ark. (2021). The IDEAL household energy dataset. *Scientific Data* 8:146. https://doi.org/10.1038/s41597-021-00921-y
