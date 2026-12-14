@@ -8,7 +8,7 @@ web = Path(__file__).resolve().parents[1]
 mock = web.parents[1] / "data/mock"
 files = {"/"+name:web/name for name in (
     "vendor/maplibre-gl.js","vendor/maplibre-gl.css","vendor/gsap.min.js",
-    "stil.css","harita.js","gorsel.css","gorsel/video/dist/player.js")}
+    "gorsel/terrain.js","stil.css","harita.js","gorsel.css","gorsel/video/dist/player.js")}
 files["/"] = web/"gorsel/preview.html"
 files["/gorsel/video/"] = web/"gorsel/video/index.html"
 for name in ("harita.geojson","binalar.json","mahalleler.json","merkezler.json",
@@ -31,10 +31,10 @@ class Preview(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv)>1 else 8617
+    port = int(sys.argv[1]) if len(sys.argv)>1 else 8618
     server = ThreadingHTTPServer(("127.0.0.1",port),Preview)
     print(f"http://127.0.0.1:{port}/",flush=True)
     if "--open" in sys.argv:
         import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{port}/#kim")
+        webbrowser.open(f"http://127.0.0.1:{port}/#arazi")
     server.serve_forever()

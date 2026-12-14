@@ -17,25 +17,61 @@ p{color:var(--ayaz-300);font-size:13px}
 footer{position:fixed;bottom:10px;right:14px;background:#05101bdd;padding:5px}
 #harita .ayaz-not:not(:empty){bottom:55px}
 @media(max-width:900px),(max-height:720px){aside{top:10px;left:10px;transform:none;width:calc(100% - 20px);padding:10px}nav{display:flex;overflow:auto}nav a{white-space:nowrap}h1,p,nav span{display:none}button{padding:4px;margin-top:2px}#harita .maplibregl-ctrl-top-right{top:135px}}
+
+aside{max-height:94dvh;overflow:auto;scrollbar-width:thin}
+#controls,.credits{display:none}
+.relief #controls{display:block}
+.relief .credits{display:inline}
+.relief aside{left:24px;top:24px;transform:none;background:#071829eb;backdrop-filter:blur(18px)}
+.relief nav,.relief h1,.relief #again,.relief #lock,.relief aside>small:last-child,.relief .etiket-mahalle,.relief .ayaz-not{display:none}
+#controls h2{font:350 34px var(--yaz);margin:8px 0 14px}
+#controls label{display:block;font-size:13px;margin-top:15px;color:#c9deec}
+#controls output{float:right;font:13px var(--mono);color:#f7c987}
+#controls input[type=range]{display:block;width:100%;height:4px;margin:12px 0 22px;accent-color:#f2a541}
+#controls input{accent-color:#f2a541}
+#controls button{padding:8px 10px;margin:3px 2px 2px 0}
+#controls a,footer a{color:#a9c7de}
+#controls a{display:block;margin-top:15px}
+#controls .status{padding:10px 0;border-block:1px solid #a9c7de33;font:12px/1.75 var(--mono);color:#b9d6eb}
+#readout{display:block;margin-top:16px;min-height:20px}
+footer{max-width:calc(100% - 28px);font-size:11px;line-height:1.5;text-align:right}
+@media(max-width:900px),(max-height:720px){
+.relief aside{top:12px;left:12px;width:min(310px,calc(100% - 72px));max-height:62dvh}
+.relief #harita .maplibregl-ctrl-top-right{top:8px}
+.relief #controls h2{font-size:23px}
+}
 </style>
 <div id="harita"></div>
 <aside><small>AYAZ　/　ERZİNCAN　·　SENTETİK DEMO</small><h1>Şehir ön izlemesi</h1>
 <nav></nav>
+<section id="controls">
+<h2>Erzincan Ovası</h2>
+<div class="status" role="status"><div id="dem"></div><div id="sat"></div></div>
+<label>Eğim <output id="degrees">61°</output><input id="pitch" type="range" min="0" max="78" value="61"></label>
+<label>Yön <output id="angle">−29°</output><input id="bearing" type="range" min="-180" max="180" value="-29"></label>
+<label>Dikey ölçek <output id="mult">1.0×</output><input id="factor" type="range" min="1" max="2.5" step=".1" value="1"></label>
+<label><input type="checkbox" id="photo" checked> Sentinel-2 uydu görüntüsü</label>
+<small id="readout">İmleci haritada gezdir</small>
+<button id="valley">Ova / Yenile</button><button id="city">Merkez</button><button id="north">Üstten</button>
+<a href="#kim">← 3B binalar ve afet katmanları</a>
+</section>
 <button id="again">↻ Sahneyi oynat</button> <button id="lock">Kilidi kapat</button>
 <p id="info">Harita yükleniyor…</p>
 <small>Bina yükseklikleri ve dalga temsili.</small></aside>
-<footer>© OpenStreetMap katkıcıları (ODbL) · MapLibre</footer>
+<footer><span class="credits">DEM · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles / Mapzen</a> ·
+<a href="https://cloudless.eox.at">EOxCloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Gölgelendirme ve renk düzenlemesi<br></span>© OpenStreetMap katkıcıları (ODbL) · MapLibre</footer>
 <script src="/vendor/maplibre-gl.js"></script>
 <script src="/harita.js"></script>
+<script src="/gorsel/terrain.js"></script>
 <script type="module">
 const scenes={giris:'Deprem dalgası',zemin:'Zemin ve gaz kesintileri',kilit:'Bina katmanı',kim:'3D bina tahminleri',isinma:'Isınma ve atama akışı',kanit:'Merkezler ve binalar',denetim:'Yatay şehir görünümü',yol:'Yol ağı'};
 const nav=document.querySelector('nav'),info=document.querySelector('#info'),lock=document.querySelector('#lock');
-nav.innerHTML=Object.entries(scenes).map(([id,title],i)=>`<a href="#${id}"><span>0${i+1}</span>${title}</a>`).join('')+'<a href="/gorsel/video/"><span>▶</span>Remotion · 20 sn ↗</a>';
+nav.innerHTML='<a href="#arazi"><span>3B</span>Arazi ve uydu · İnternet</a>'+Object.entries(scenes).map(([id,title],i)=>`<a href="#${id}"><span>0${i+1}</span>${title}</a>`).join('')+'<a href="/gorsel/video/"><span>▶</span>Remotion · 20 sn ↗</a>';
 const H=window.AyazHarita;
 try {
  const [altlik,b,m,c,d,a]=await Promise.all(['harita.geojson','binalar.json','mahalleler.json','merkezler.json','merkez_doluluk.json','atamalar.json'].map(f=>fetch('/demo/'+f).then(r=>r.json())));
- let open=true;
- await H.baslat('harita',{altlik,binaSec(id,point){
+ let open=true, terrain;
+ await H.baslat('harita',{altlik,onizleme(map,stop){terrain=window.araziKur(map,stop)},binaSec(id,point){
    const item=b.binalar.find(x=>x.bina_id===id);
    if(open) H.popupGoster(point,item ? item.bina_id+' · '+item.kisi_min+'–'+item.kisi_max+' kişi (tahmin)' : 'Veri yok, insan olmadığı anlamına gelmez');
  }});
@@ -44,6 +80,13 @@ try {
    lock.textContent=open?'Kilidi kapat':'Demo kilidini aç';
  }
  function show(){
+   if(location.hash==='#arazi'){
+     H.bolumeGec('yol');
+     terrain.start();
+     info.textContent='Tekerlekle yaklaş, sağ tuşla eğ ve döndür. 1× üzeri, yamaçları görsel olarak büyütür.';
+     return;
+   }
+   terrain.leave();
    const id=Object.hasOwn(scenes,location.hash.slice(1))?location.hash.slice(1):'kim';
    for(const el of nav.children)el.setAttribute('aria-current',el.hash==='#'+id);
    H.bolumeGec(id);
