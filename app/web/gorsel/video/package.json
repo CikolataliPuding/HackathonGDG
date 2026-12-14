@@ -1,0 +1,7 @@
+{
+  "name":"ayaz-sunum",
+  "private":true,
+  "scripts":{"build":"node node_modules/esbuild/bin/esbuild player.jsx --bundle --minify --loader:.geojson=json --outfile=dist/player.js"},
+  "dependencies":{"@remotion/player":"4.0.484","remotion":"4.0.484","react":"19.2.4","react-dom":"19.2.4"},
+  "devDependencies":{"esbuild":"0.25.6"}
+}

@@ -1,0 +1,22 @@
+#harita .maplibregl-ctrl-top-right {top:78px;right:12px}
+#harita .maplibregl-ctrl-group {filter:invert(1) hue-rotate(180deg);opacity:.88}
+#harita .maplibregl-ctrl-scale {background:#05101bbd;color:#e8f1f8;border-color:#a9c7de;font:11px var(--mono);text-align:center}
+#harita .maplibregl-canvas-container::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(#05101bde,transparent 28%,transparent 80%,#05101b85),
+    radial-gradient(ellipse at 73% 52%,transparent 25%,#05101b66 88%);
+}
+#harita .ayaz-not:not(:empty) {
+  position:absolute;right:21px;bottom:234px;max-width:245px;pointer-events:none;
+  font:500 12px/1.45 var(--yaz);color:#e8f1f8;background:#05101be6;
+  padding:7px 12px;border-left:2px solid #a9c7de
+}
+#harita:is([data-sahne=giris],[data-sahne=zemin]) .ayaz-not {border-left:2px dashed #9b8afb}
+#harita .etiket-merkez[hidden],#harita:is([data-sahne=isinma],[data-sahne=yol],[data-sahne=kim]) .etiket-mahalle {display:none}
+#harita .etiket-mahalle {letter-spacing:.065em;text-shadow:0 1px 3px #05101b,0 0 5px #05101b}
+#harita .etiket-merkez {border-top:2px solid var(--oran-renk);background:linear-gradient(to right,#3e8ef733 var(--oran),transparent var(--oran)),#05101bed}
+@media(max-width:900px){#harita .ayaz-not{display:none}}
+#harita .etiket-mahalle small{display:none}
+#harita[data-sahne=zemin] .etiket-mahalle small{display:block;font:600 11px var(--mono);background:#05101beb;padding:3px 6px;border-radius:4px;margin-top:3px}
+#harita[data-sahne=zemin] .etiket-mahalle{text-align:center}
+#harita[data-sahne=giris] .etiket-mahalle:has(small)::before{content:"";display:inline-block;width:5px;height:5px;border:1px solid #e8f1f8;border-radius:50%;margin-right:5px}
