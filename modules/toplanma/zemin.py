@@ -38,3 +38,16 @@ def zemin_bilgisi(mahalle: str) -> dict:
         "zemin_agirligi": agirlik,
         "hasar_olasiligi": round(config.TABAN_HASAR_OLASILIGI * agirlik, 3),
     }
+
+
+def merkezlere_zemin_ekle(merkezler: list[dict]) -> None:
+    """Merkezin bulunduğu mahallenin zemin duyarlılığını merkeze yazar (issue #38).
+
+    Merkezin mahallesini bağımlılık grafı bulur (merkez["mahalle"]); bulunamazsa ya da listede yoksa
+    zemin katmanının genel kuralı geçerli: "orta". bina_kontrolu_gerekli = duyarlılık yüksek.
+    DÜRÜSTLÜK (5.2.4): bu bir bina dayanıklılığı bilgisi değildir; sadece bölgenin zemin duyarlılığıdır.
+    """
+    for m in merkezler:
+        d = duyarlilik(m.get("mahalle") or "")
+        m["zemin_duyarliligi"] = d
+        m["bina_kontrolu_gerekli"] = d == "yuksek"

@@ -10,49 +10,56 @@
       "risk_kademesi": "Kritik",
       "merkez_id": "M01",
       "kisi": 120,
-      "mesafe_m": 1672
+      "mesafe_m": 1672,
+      "zemin_cezali_maliyet": 2508
     },
     {
       "mahalle": "Atatürk",
       "risk_kademesi": "Kritik",
       "merkez_id": "M01",
       "kisi": 60,
-      "mesafe_m": 813
+      "mesafe_m": 813,
+      "zemin_cezali_maliyet": 1220
     },
     {
       "mahalle": "İnönü",
       "risk_kademesi": "Yüksek",
       "merkez_id": "M04",
       "kisi": 140,
-      "mesafe_m": 1384
+      "mesafe_m": 1384,
+      "zemin_cezali_maliyet": 2076
     },
     {
       "mahalle": "Karaağaç",
       "risk_kademesi": "Yüksek",
       "merkez_id": "M03",
       "kisi": 110,
-      "mesafe_m": 919
+      "mesafe_m": 919,
+      "zemin_cezali_maliyet": 1378
     },
     {
       "mahalle": "Yenimahalle",
       "risk_kademesi": "Yüksek",
       "merkez_id": "M03",
       "kisi": 130,
-      "mesafe_m": 2075
+      "mesafe_m": 2075,
+      "zemin_cezali_maliyet": 3112
     },
     {
       "mahalle": "Cumhuriyet",
       "risk_kademesi": "Orta",
       "merkez_id": "M04",
       "kisi": 90,
-      "mesafe_m": 1387
+      "mesafe_m": 1387,
+      "zemin_cezali_maliyet": 2080
     },
     {
       "mahalle": "Hocabey",
       "risk_kademesi": "Orta",
       "merkez_id": "M04",
       "kisi": 60,
-      "mesafe_m": 2259
+      "mesafe_m": 2259,
+      "zemin_cezali_maliyet": 3388
     }
   ],
   "uyarilar": [
