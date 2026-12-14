@@ -35,6 +35,12 @@ Model **sadece sentetik veriyle** eğitildi, sonra hiç görmediği 5 gerçek İ
   "kesin doğruluk şu" diyemeyiz.
 - Kaynak: Kleiminger, Beckel, Santini (2015), UbiComp; veri DOI 10.5905/ethz-1007-35, CC BY 4.0.
 
+İkinci, küçük örnek: **AAU (Aalborg Üniversitesi, Danimarka)**, saatlik elektrik + günlükle toplanmış saatlik doluluk,
+6 ev, 53 gece (10 boş). AUC 1,0, makro F1 0,83 (eşik 0,3'te 0,94); sadece 03:00 tüketimi AUC 0,89.
+**Dikkat:** örnek çok küçük, dönem bahar–yaz ve boş gecelerin çoğu muhtemelen günlerce süren yokluk (tatil); bu
+durumda ayırt etmek kolay. Asıl gerçek sınama kıştaki ECO'dur. Kaynak: Schaffer ve ark. (2025), Zenodo
+10.5281/zenodo.15180141, CC BY 4.0. DRED (TU Delft, 1 ev) bugün erişilemedi, eklenmedi.
+
 ## Hangi hata daha tehlikeli? (#39)
 
 Dolu evi "boş" sanmak tehlikeli (o bina arama sırasında geri düşer); boş evi "dolu" sanmak sadece fazladan

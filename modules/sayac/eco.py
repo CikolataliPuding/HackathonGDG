@@ -96,26 +96,31 @@ def indir(oturum: str) -> None:
             print(f"[eco] {mesaj}")
 
 
-def dogrula() -> dict:
-    """Sentetikte eğitilmiş modeli ECO kış gecelerinde gerçek etiketle sınar."""
+def egitilmis_model():
+    """Varsayılan sentetik veride eğitilmiş seçili model ve sentetik günlük tüketim medyanı."""
     t = veri.yukle()
     K, L, _, zamanlar = model._matrisler(t)
-    hedefler = model._hedef_indeksler(zamanlar)
-    ek = model._egitim_kumesi(K, L, hedefler[:-1])
+    ek = model._egitim_kumesi(K, L, model._hedef_indeksler(zamanlar)[:-1])
     secilen = model.egit_ve_tahmin_et(t)["metrikler"]["model"]
     mdl = model._yeni_model(secilen).fit(ek[model.OZELLIKLER], ek["y"])
-    sentetik_gunluk = float(t["tuketim"].groupby("hane_id")["tuketim_kwh"].mean().median() * 24)
+    return mdl, secilen, float(t["tuketim"].groupby("hane_id")["tuketim_kwh"].mean().median() * 24)
 
+
+def gercek_veride_sina(seriler: dict[str, pd.Series], etiketler: dict[str, pd.Series], kaynak: str,
+                       dosya: str) -> dict:
+    """Sentetikte eğitilen modeli gerçek, etiketli saatlik tüketimde sınar (ECO, AAU ...).
+
+    seriler   : hane -> saatlik kWh (DatetimeIndex, saatlik)
+    etiketler : hane -> 03:00 anlarında 0/1 doluluk (indeks: o gecenin 03:00'ü)
+    Ölçek eşitleme sadece tüketimle yapılır (etiket kullanılmaz).
+    """
+    mdl, secilen, sentetik_gunluk = egitilmis_model()
     y, p, t03, hane_kodu = [], [], [], []
-    for hane in SAYAC_PID:
-        yol = ECO_DIR / f"{hane}_saatlik.csv"
-        if not yol.exists():
-            continue
-        s = pd.read_csv(yol, parse_dates=["zaman"]).set_index("zaman")["kwh"]
-        s = s.interpolate(limit=2, limit_area="inside")
+    for hane, s in seriler.items():
+        s = s.asfreq("1h").interpolate(limit=2, limit_area="inside")
         gunluk = s.resample("1D").sum(min_count=20).median()
-        kwh = (s * (sentetik_gunluk / gunluk)).to_numpy()[None, :]   # ölçek eşitleme (etiket kullanılmaz)
-        for gece, etiket in _etiketler(hane).items():
+        kwh = (s * (sentetik_gunluk / gunluk)).to_numpy()[None, :]
+        for gece, etiket in etiketler[hane].items():
             if gece not in s.index:
                 continue
             i = s.index.get_loc(gece)
@@ -130,23 +135,33 @@ def dogrula() -> dict:
             hane_kodu.append(hane)
     y, p, t03 = np.array(y), np.array(p), np.array(t03)
     tahmin = (p >= 0.5).astype(int)
+    iki_sinif = 0 < y.sum() < len(y)
     sonuc = {
-        "kaynak": "ECO (ETH Zürich), kış 2012-13, gerçek doluluk etiketi",
-        "egitim": "sadece sentetik veri (ECO hiç görülmedi)",
-        "model": secilen,
+        "kaynak": kaynak, "egitim": "sadece sentetik veri (bu veri hiç görülmedi)", "model": secilen,
         "gece": int(len(y)), "bos_gece": int((y == 0).sum()), "hane": sorted(set(hane_kodu)),
-        "dogruluk": round(accuracy_score(y, tahmin), 3),
-        "f1_dolu": round(f1_score(y, tahmin), 3),
-        "f1_makro": round(f1_score(y, tahmin, average="macro"), 3),
-        "auc_model": round(roc_auc_score(y, p), 3) if 0 < y.sum() < len(y) else None,
-        "auc_sadece_0300": round(roc_auc_score(y, t03), 3) if 0 < y.sum() < len(y) else None,
-        "hep_dolu_deseydik_dogruluk": round(float(y.mean()), 3),
-        "esik": model.esik_raporu(y, p),               # #39: config.DOLU_ESIGI'nde tehlikeli hata
+        "dogruluk": round(accuracy_score(y, tahmin), 3) if len(y) else None,
+        "f1_dolu": round(f1_score(y, tahmin), 3) if len(y) else None,
+        "f1_makro": round(f1_score(y, tahmin, average="macro"), 3) if len(y) else None,
+        "auc_model": round(roc_auc_score(y, p), 3) if iki_sinif else None,
+        "auc_sadece_0300": round(roc_auc_score(y, t03), 3) if iki_sinif else None,
+        "hep_dolu_deseydik_dogruluk": round(float(y.mean()), 3) if len(y) else None,
+        "esik": model.esik_raporu(y, p) if len(y) else None,          # #39: config.DOLU_ESIGI'nde
     }
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    (CACHE_DIR / "sayac_eco_dogrulama.json").write_text(
-        json.dumps(sonuc, ensure_ascii=False, indent=2), encoding="utf-8")
+    (CACHE_DIR / dosya).write_text(json.dumps(sonuc, ensure_ascii=False, indent=2), encoding="utf-8")
     return sonuc
+
+
+def dogrula() -> dict:
+    """Sentetikte eğitilmiş modeli ECO kış gecelerinde gerçek etiketle sınar."""
+    seriler, etiketler = {}, {}
+    for hane in SAYAC_PID:
+        yol = ECO_DIR / f"{hane}_saatlik.csv"
+        if yol.exists():
+            seriler[hane] = pd.read_csv(yol, parse_dates=["zaman"]).set_index("zaman")["kwh"]
+            etiketler[hane] = _etiketler(hane)
+    return gercek_veride_sina(seriler, etiketler, "ECO (ETH Zürich), kış 2012-13, gerçek doluluk etiketi",
+                              "sayac_eco_dogrulama.json")
 
 
 def main() -> None:

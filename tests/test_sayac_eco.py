@@ -38,3 +38,20 @@ def test_etiketler_gece_0300_degerini_alir(tmp_path, monkeypatch):
     e = eco._etiketler("09")
     assert list(e.index) == [pd.Timestamp("2012-12-01 03:00"), pd.Timestamp("2012-12-02 03:00")]
     assert list(e) == [1, 0]
+
+
+def test_aau_saatlik_veri_yerel_saate_cevrilir_ve_elektriksiz_satir_atilir(tmp_path, monkeypatch):
+    from modules.sayac import aau
+
+    csv = ("building,date_time,water_use_l,water_use_l_high_res,electrcity_use_kwh,occupied,washing,dishwasher\n"
+           "B1,2024-01-10T02:00:00Z,0,,0.20,True,,\n"
+           "B1,2024-01-10T03:00:00Z,0,,,False,,\n")
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w") as z:
+        z.writestr("final_data/hourly_data.csv", csv)
+    (tmp_path / aau.ZIP_ADI).write_bytes(tampon.getvalue())
+    monkeypatch.setattr(aau, "AAU_DIR", tmp_path)
+    h = aau.saatlik_veri()
+    assert len(h) == 1                                           # elektriği olmayan satır atıldı
+    assert h["zaman"].iloc[0] == pd.Timestamp("2024-01-10 03:00")   # UTC 02:00 = Kopenhag 03:00 (kış)
+    assert h["kwh"].iloc[0] == pytest.approx(0.20)

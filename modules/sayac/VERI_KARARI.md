@@ -57,3 +57,11 @@ Not: Sprint 0'ın ilk taslağındaki `veri_durumu` / `veri_yasi_dk` önerisi kul
 - `binalar.json` her zaman `meta.sentetik = true` yazılır; arayüz "Sentetik veri" etiketini gösterir (CLAUDE.md 5.2.3).
 - Sunumda F1 "sentetik veri üzerinde" diye belirtilir.
 - Zaman kalırsa: IDEAL'in küçük `metadata_and_surveys.zip` (0.4 MB) dosyasından hane büyüklüğü dağılımı alınıp sentetik üreticiye beslenebilir.
+
+## Gerçek etiketli sınama kaynakları (16:45)
+
+| Kaynak | Durum | Sonuç (sentetikte eğitilen model) |
+|---|---|---|
+| ECO, ETH Zürih (5 ev, kış 2012-13) | Entegre: `modules/sayac/eco.py` | 149 gece, AUC 0,889, makro F1 0,79 |
+| AAU, Aalborg (6 ev, bahar–yaz 2023-24) | Entegre: `modules/sayac/aau.py` | 53 gece, AUC 1,0, makro F1 0,83 (küçük örnek, tatil yoklukları) |
+| DRED, TU Delft (1 ev, 2015) | Eklenmedi: sunucu bağlantıyı reddetti; tek ev | — |
