@@ -185,6 +185,36 @@ class AtamalarDosyasi(_Taban):
     uyarilar: list[str] = []
 
 
+# 4.8 deprem.json (Rol 3, #48)
+class DepremMeta(Meta):
+    kaynak: Literal["kandilli", "mock", "elle"]
+
+    @model_validator(mode="after")
+    def _sentetik_isareti(self):
+        # Dürüstlük (5.2.3): simüle ya da elle girilen olay gerçekmiş gibi gösterilmez
+        if self.kaynak != "kandilli" and self.sentetik is not True:
+            raise ValueError("kaynak 'mock' ya da 'elle' ise meta.sentetik true olmalı")
+        return self
+
+
+class DepremOlayi(_Taban):
+    zaman: str
+    buyukluk: float = Field(ge=0, le=10)
+    derinlik_km: float = Field(ge=0)
+    lat: float
+    lon: float
+    yer: str
+    kaynak_kimligi: str | None = None
+
+
+class DepremDosyasi(_Taban):
+    meta: DepremMeta
+    olay: DepremOlayi
+    etkilenen_mahalleler: list[str]
+    etki_yaricapi_km: float = Field(ge=0)
+    afet_ilani_onerisi: bool
+
+
 SEMALAR: dict[str, type[BaseModel]] = {
     "binalar.json": BinalarDosyasi,
     "denetim_kaydi.json": DenetimDosyasi,
@@ -192,6 +222,7 @@ SEMALAR: dict[str, type[BaseModel]] = {
     "merkezler.json": MerkezlerDosyasi,
     "merkez_doluluk.json": MerkezDolulukDosyasi,
     "atamalar.json": AtamalarDosyasi,
+    "deprem.json": DepremDosyasi,
 }
 
 
