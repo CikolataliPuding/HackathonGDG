@@ -40,24 +40,52 @@ footer{max-width:calc(100% - 28px);font-size:11px;line-height:1.5;text-align:rig
 .relief #harita .maplibregl-ctrl-top-right{top:8px}
 .relief #controls h2{font-size:23px}
 }
+
+.relief #harita .maplibregl-canvas-container::after{background:linear-gradient(180deg,#0714212b,transparent 15%,transparent 85%,#07142126)}
+.relief aside{top:16px;left:16px;width:min(304px,calc(100vw - 84px));border-radius:16px;background:#101e24da;box-shadow:0 4px 22px #0003;padding:14px 16px;max-height:calc(100dvh - 150px)}
+.relief aside>small,.relief #info,.relief #controls h2{display:none}
+#controls .place{font:600 15px var(--yaz);letter-spacing:.02em}
+#controls .place span{float:right;color:#bce5dd;font:12px var(--mono)}
+#controls .status{font-size:11px;line-height:1.55;margin:8px 0 0;border:0;padding:0;color:#dbe6e7}
+#controls details{margin-top:12px;border-top:1px solid #ffffff26;padding-top:10px}
+#controls details summary{font-size:13px;color:#cfdfdf}
+#controls input[type=range],#controls input{accent-color:#95d6c9}
+#controls output{color:#95d6c9}
+#controls a{font-size:12px;color:#dcefed}
+#controls .ramp{display:flex;align-items:center;gap:8px;color:#c8ddde;font-size:11px;margin-top:6px}
+.ramp i{height:6px;flex:1;border-radius:6px;background:linear-gradient(90deg,#e0d9b1,#a7d2bd,#52afa3,#126c69)}
+#shots{display:none}
+.relief #shots{display:flex;position:fixed;bottom:66px;left:50%;transform:translateX(-50%);gap:3px;padding:5px;border-radius:30px;background:#0a1b21d9;backdrop-filter:blur(14px);box-shadow:0 4px 18px #0003;white-space:nowrap}
+#shots button{margin:0;border:0;border-radius:24px;padding:10px 17px;font-size:13px}
+#shots button[aria-pressed=true]{background:#e8f3f0;color:#112b2e}
+#shots button:hover{box-shadow:inset 0 0 0 1px #a9dacc}
+.relief footer{font:10px/1.4 var(--yaz);color:white;background:#08141ba8;right:0;bottom:0}
+.relief footer a{color:white}
+.aim{width:25px;height:25px;border:2.5px solid white;border-radius:50%;box-shadow:0 1px 5px #0005;pointer-events:none;display:grid;place-items:center}
+.aim::before{content:"";border:4px solid transparent;border-bottom:7px solid white;transform:translateY(-2px)}
+@media(max-width:600px){#shots button{padding:9px 10px;font-size:12px}.relief #shots{bottom:80px}.relief aside{padding:11px}.relief footer{font-size:9px}}
 </style>
 <div id="harita"></div>
 <aside><small>AYAZ　/　ERZİNCAN　·　SENTETİK DEMO</small><h1>Şehir ön izlemesi</h1>
 <nav></nav>
 <section id="controls">
-<h2>Erzincan Ovası</h2>
+<div class="place">Erzincan <span>39.75° K　39.49° D</span></div>
 <div class="status" role="status"><div id="dem"></div><div id="sat"></div></div>
+<div class="ramp" id="density">Az <i></i> Çok · Bina / hücre</div>
+<details id="adjust"><summary>Harita ayarları</summary>
 <label>Eğim <output id="degrees">61°</output><input id="pitch" type="range" min="0" max="78" value="61"></label>
 <label>Yön <output id="angle">−29°</output><input id="bearing" type="range" min="-180" max="180" value="-29"></label>
 <label>Dikey ölçek <output id="mult">1.0×</output><input id="factor" type="range" min="1" max="2.5" step=".1" value="1"></label>
 <label><input type="checkbox" id="photo" checked> Sentinel-2 uydu görüntüsü</label>
+<label><input type="checkbox" id="hex" checked> OSM bina yoğunluğu · kısmi veri</label>
 <small id="readout">İmleci haritada gezdir</small>
-<button id="valley">Ova / Yenile</button><button id="city">Merkez</button><button id="north">Üstten</button>
+<button id="north">Üstten</button><button id="retry">Veriyi yenile</button></details>
 <a href="#kim">← 3B binalar ve afet katmanları</a>
 </section>
 <button id="again">↻ Sahneyi oynat</button> <button id="lock">Kilidi kapat</button>
 <p id="info">Harita yükleniyor…</p>
 <small>Bina yükseklikleri ve dalga temsili.</small></aside>
+<div id="shots"><button id="region">Türkiye</button><button id="valley">Ova</button><button id="city">Erzincan</button><button id="tour">▷ Uçuş</button></div>
 <footer><span class="credits">DEM · <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles / Mapzen</a> ·
 <a href="https://cloudless.eox.at">EOxCloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Gölgelendirme ve renk düzenlemesi<br></span>© OpenStreetMap katkıcıları (ODbL) · MapLibre</footer>
 <script src="/vendor/maplibre-gl.js"></script>
@@ -71,7 +99,7 @@ const H=window.AyazHarita;
 try {
  const [altlik,b,m,c,d,a]=await Promise.all(['harita.geojson','binalar.json','mahalleler.json','merkezler.json','merkez_doluluk.json','atamalar.json'].map(f=>fetch('/demo/'+f).then(r=>r.json())));
  let open=true, terrain;
- await H.baslat('harita',{altlik,onizleme(map,stop){terrain=window.araziKur(map,stop)},binaSec(id,point){
+ await H.baslat('harita',{altlik,onizleme(map,stop){terrain=window.araziKur(map,stop,altlik,()=>open)},binaSec(id,point){
    const item=b.binalar.find(x=>x.bina_id===id);
    if(open) H.popupGoster(point,item ? item.bina_id+' · '+item.kisi_min+'–'+item.kisi_max+' kişi (tahmin)' : 'Veri yok, insan olmadığı anlamına gelmez');
  }});

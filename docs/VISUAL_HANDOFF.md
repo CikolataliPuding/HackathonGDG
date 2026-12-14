@@ -33,3 +33,7 @@ AYAZ.cmd bağımsız sunucuyu 8618 portunda açar. #arazi sahnesi ön izlemeye �
 Ön izleme, arazi seçildiğinde AWS Terrain Tiles (Terrarium) ve EOX Sentinel-2 2016–17 katmanlarını tarayıcıdan ister. Yalnızca karo koordinatları kullanılır. Cache API varsa indirilen karolar yerelde saklanır. Çevrimdışı kapsam garanti edilmez. Dikey ölçek 1× iken doğal oranlar amaçlanır. Daha yüksek değerler görsel abartıdır. İki kaynak da alınamazsa düz yol katmanına dönülür. Sağlayıcı atıfları sayfanın altında kalmalıdır. Operasyon uygulamasında bu dış istekler başlatılmaz.
 
 Playwright ile sabit kodlanmış bir test karosunda arazi motoru, yön, eğim, ölçek, uydu seçimi ve bina ekranına dönüş denendi. Bağlantı hatası ayrıca sınandı. Gerçek Erzincan karolarına bu ortamdan ulaşılamadı.
+
+### Türkiye → Erzincan uçuşu
+
+Arazi ekranında Türkiye, Ova ve Erzincan düğmeleri hazır kamera açılarını açar. Uçuş geniş plandan şehre iner. Azaltılmış hareket etkinse doğrudan şehre geçilir. Beyaz halka Erzincan merkezini işaretler. Kilit açıkken görünür olan turkuaz altıgenler, OSM örneğindeki bina poligonlarının köşe ortalamalarını 75 metre kenarlı hücrelerde sayar. Renk eşikleri 1, 3, 7 ve 14 bina izidir. Boş alanlarda veri eksik olabilir. Bu katman hasarı veya insan sayısını ölçmez. Uydu ve arazi erişimi için internet ya da önceden yüklenmiş karolar gerekir.
