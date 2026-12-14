@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AYAZ · Görsel ön izleme</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/stil.css">
+<style>
+aside{position:fixed;left:4vw;top:50%;transform:translateY(-50%);z-index:2;width:min(332px,35vw);background:#071829ed;border:1px solid #a9c7de33;border-radius:20px;padding:24px;box-shadow:var(--golge-3)}
+small,footer{font:12px var(--mono);color:var(--ayaz-300)}
+h1{font-size:30px;font-weight:350;margin:8px 0 16px}
+nav{display:grid;gap:3px}nav a,button{font:14px var(--yaz);color:var(--ayaz-100);background:none;padding:9px 12px;text-decoration:none;border-radius:8px;cursor:pointer;border:1px solid transparent}
+nav a:hover,button:hover{background:#12304a}
+nav a[aria-current=true]{background:#12304a;color:#f7c987;border-color:#f2a54155}
+nav a span{font:12px var(--mono);margin-right:16px;color:#a9c7de}
+button{border-color:#a9c7de44;margin-top:10px}
+p{color:var(--ayaz-300);font-size:13px}
+footer{position:fixed;bottom:10px;right:14px;background:#05101bdd;padding:5px}
+#harita .ayaz-not:not(:empty){bottom:55px}
+@media(max-width:900px),(max-height:720px){aside{top:10px;left:10px;transform:none;width:calc(100% - 20px);padding:10px}nav{display:flex;overflow:auto}nav a{white-space:nowrap}h1,p,nav span{display:none}button{padding:4px;margin-top:2px}#harita .maplibregl-ctrl-top-right{top:135px}}
+</style>
+<div id="harita"></div>
+<aside><small>AYAZ　/　ERZİNCAN　·　SENTETİK DEMO</small><h1>Şehir ön izlemesi</h1>
+<nav></nav>
+<button id="again">↻ Sahneyi oynat</button> <button id="lock">Kilidi kapat</button>
+<p id="info">Harita yükleniyor…</p>
+<small>Bina yükseklikleri ve dalga temsili.</small></aside>
+<footer>© OpenStreetMap katkıcıları (ODbL) · MapLibre</footer>
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/harita.js"></script>
+<script type="module">
+const scenes={giris:'Deprem dalgası',zemin:'Zemin ve gaz kesintileri',kilit:'Bina katmanı',kim:'3D bina tahminleri',isinma:'Isınma ve atama akışı',kanit:'Merkezler ve binalar',denetim:'Yatay şehir görünümü',yol:'Yol ağı'};
+const nav=document.querySelector('nav'),info=document.querySelector('#info'),lock=document.querySelector('#lock');
+nav.innerHTML=Object.entries(scenes).map(([id,title],i)=>`<a href="#${id}"><span>0${i+1}</span>${title}</a>`).join('')+'<a href="/gorsel/video/"><span>▶</span>Remotion · 20 sn ↗</a>';
+const H=window.AyazHarita;
+try {
+ const [altlik,b,m,c,d,a]=await Promise.all(['harita.geojson','binalar.json','mahalleler.json','merkezler.json','merkez_doluluk.json','atamalar.json'].map(f=>fetch('/demo/'+f).then(r=>r.json())));
+ let open=true;
+ await H.baslat('harita',{altlik,binaSec(id,point){
+   const item=b.binalar.find(x=>x.bina_id===id);
+   if(open) H.popupGoster(point,item ? item.bina_id+' · '+item.kisi_min+'–'+item.kisi_max+' kişi (tahmin)' : 'Veri yok, insan olmadığı anlamına gelmez');
+ }});
+ function update(){
+   H.veriGuncelle({ozet:{kilit:{acik:open},mahalleler:m.mahalleler,merkezler:c.merkezler,doluluk:d.merkezler,atamalar:a.atamalar,senaryo:{doluluk_esigi:.9}},binalar:open?{...b,acik:true}:{acik:false}});
+   lock.textContent=open?'Kilidi kapat':'Demo kilidini aç';
+ }
+ function show(){
+   const id=Object.hasOwn(scenes,location.hash.slice(1))?location.hash.slice(1):'kim';
+   for(const el of nav.children)el.setAttribute('aria-current',el.hash==='#'+id);
+   H.bolumeGec(id);
+   info.textContent='Sürükleyerek gez, sağ tuşla döndür. Çift tıkla yaklaş. '+(id==='kim'?'Renkli binaya tıklayarak kişi aralığını gör.':'Menüden sahne seçerek kamerayı değiştir.');
+ }
+ update();show();
+ window.addEventListener('hashchange',show);
+ lock.onclick=()=>{open=!open;update()};
+ document.querySelector('#again').onclick=show;
+}catch(e){info.textContent='Ön izleme yüklenemedi · '+e.message;console.error(e)}
+</script></html>
