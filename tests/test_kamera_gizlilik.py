@@ -38,6 +38,7 @@ def _durumu_sifirla(monkeypatch):
     """Modül düzeyindeki tekil dedektör ve yapışkan iz testler arasında taşınmasın."""
     monkeypatch.setattr(g, "_bulucu", None)
     monkeypatch.setattr(g, "_yapiskan", None)
+    monkeypatch.setattr(g, "_son_yuz_bolgeleri", None, raising=False)
 
 
 # --- Baş bölgesi sansürü (Adım 1) -----------------------------------------------
@@ -262,3 +263,94 @@ def test_gizlilik_yuklenince_gercek_fonksiyonlar_doner():
     bulaniklastir, bas_bulaniklastir = sayim._gizlilik_fonksiyonlari()
     assert bulaniklastir is g.bulaniklastir
     assert bas_bulaniklastir is g.bas_bolgelerini_bulaniklastir
+
+
+# --- Tek ve düzgün sansür bölgesi: üst üste binen bloklar birleşir --------------------------
+
+
+def _degisen_dikdortgen(once, sonra):
+    ys, xs = np.nonzero(_degisen_maske(once, sonra))
+    return int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+
+
+def test_kesisenleri_birlestir_zincirleme():
+    # A, B ile; B, C ile kesişiyor; A ile C kesişmiyor -> hepsi tek bölge. D ayrı kalır.
+    a, b, c, d = (0, 0, 50, 50), (40, 0, 50, 50), (80, 0, 50, 50), (300, 300, 20, 20)
+    sonuc = g._kesisenleri_birlestir([(k, frozenset({str(i)})) for i, k in enumerate((a, b, c, d))])
+    assert sorted(sonuc) == sorted([((0, 0, 130, 50), frozenset({"0", "1", "2"})), (d, frozenset({"3"}))])
+
+
+def test_kesisen_yuz_kutulari_tek_bolgede_tek_gecis(monkeypatch):
+    # Aynı yüz için iki dedektörün kaydırmalı kutuları (ör. MediaPipe + profil)
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(300, 100, 100, 100), (340, 130, 100, 100)]]))
+    orj = _sahte_kare()
+    kare, kutular = g.yuzleri_bulaniklastir(orj.copy())
+    assert len(kutular) == 1, "aynı yüzde tek sansür bölgesi olmalı"
+    x, y, w, h = kutular[0][:4]
+    assert _degisen_dikdortgen(orj, kare) == (x, y, w, h)
+    beklenen = orj.copy()
+    beklenen[y : y + h, x : x + w] = g._bolgeyi_anonimlestir(orj[y : y + h, x : x + w])
+    assert np.array_equal(kare, beklenen), "birleşik bölge tek seferde anonimleştirilmeli (yamasız)"
+
+
+def test_yuzu_bulunan_yakin_kisiye_genis_bant_uygulanmaz(monkeypatch):
+    # Kameraya yakın kişi: YOLO kutusu omuzları kapsadığı için çok geniş (40..600). Yüz bandın içinde bulundu.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(260, 40, 120, 140)]]))
+    orj = _sahte_kare()
+    kare, yuzler = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(40, 30, 600, 360)])
+    assert np.array_equal(kare, yuz_sonrasi), "yüzü sansürlü kişiye omuz genişliğinde bant inmemeli"
+    assert _degisen_dikdortgen(orj, kare) == tuple(yuzler[0][:4]), "sansür sadece yüz bölgesi olmalı"
+
+
+def test_gogusteki_yanlis_yuz_bandi_iptal_etmez(monkeypatch):
+    # Yüz katmanı göğüste yanlış bir "yüz" buldu, gerçek yüzü kaçırdı: bant yine de uygulanmalı.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(320, 250, 60, 60)]]))
+    kare, _ = g.yuzleri_bulaniklastir(_sahte_kare())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(280, 60, 420, 340)])  # bant y 60..130
+    assert _degisen_maske(yuz_sonrasi, kare)[60:130, 280:420].all(), "baş bandı uygulanmalı"
+
+
+def test_bant_baska_kisinin_yuzuyle_kesisirse_tek_bolge_olur(monkeypatch):
+    # Yüz, kişi kutusunun genişliği dışında merkezli (yandaki başka birinin yüzü) ama bantla kesişiyor.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(400, 90, 80, 80)]]))
+    orj = _sahte_kare()
+    kare, yuzler = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(280, 60, 420, 340)])
+    yx, yy, yw, yh = yuzler[0][:4]
+    birlesik = g._birlesim((280, 60, 140, 70), (yx, yy, yw, yh))
+    x, y, w, h = birlesik
+    beklenen = yuz_sonrasi.copy()
+    beklenen[y : y + h, x : x + w] = g._bolgeyi_anonimlestir(yuz_sonrasi[y : y + h, x : x + w])
+    assert np.array_equal(kare, beklenen), "yüz ve baş bölgesi tek bölge olarak bir kez anonimleştirilmeli"
+    assert not _degisen_maske(orj, kare)[:, :x].any(), "birleşik bölgenin dışı değişmemeli"
+
+
+def test_kesismeyen_yuz_bolgesine_bas_sansuru_dokunmaz(monkeypatch):
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(40, 120, 80, 80)]]))
+    kare, _ = g.yuzleri_bulaniklastir(_sahte_kare())
+    yuz_sonrasi = kare.copy()
+    g.bas_bolgelerini_bulaniklastir(kare, [(400, 60, 520, 340)])
+    assert np.array_equal(kare[:, :300], yuz_sonrasi[:, :300]), "uzaktaki yüz bölgesi yeniden işlenmemeli"
+    assert _degisen_dikdortgen(yuz_sonrasi, kare) == (400, 60, 120, 70)
+
+
+def test_baska_karenin_yuz_bolgeleri_kullanilmaz(monkeypatch):
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(300, 120, 80, 80)]]))
+    g.yuzleri_bulaniklastir(_sahte_kare())  # A karesi; yüz bölgesi kaydedildi
+    orj = _sahte_kare()
+    b = orj.copy()  # B karesi: yüz katmanından geçmedi
+    g.bas_bolgelerini_bulaniklastir(b, [(280, 60, 420, 340)])
+    assert _degisen_dikdortgen(orj, b) == (280, 60, 140, 70), "A'nın yüz kutusu B'de birleşime girmemeli"
+
+
+def test_mediapipe_ile_ortusen_profil_kutusu_sansuru_buyutmez(monkeypatch):
+    b = _bulucu_kur("mediapipe")
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    # Profil: biri MediaPipe yüzüyle örtüşüyor (daha büyük, kaymış), biri uzakta (MediaPipe'ın kaçırdığı yüz)
+    monkeypatch.setattr(b, "_profil_bul", lambda gri: [(90, 80, 130, 130), (450, 100, 60, 60)])
+    sonuc = b.bul(np.zeros((360, 640, 3), np.uint8))
+    assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((450, 100, 60, 60), "profil")]

@@ -84,20 +84,45 @@ def test_doluluk_sozlesmeye_uyar_ve_sentetik_isaretlenir():
     digerleri = run.diger_merkezler("M01")
     veri = run.doluluk_verisi("M01", sonuc, digerleri, "2026-12-14T03:40:02")
     dogrula("merkez_doluluk.json", veri)
-    assert veri["meta"]["sentetik"] is True, "sahte merkez varken sentetik true olmalı"
+    assert veri["meta"]["sentetik"] is True, "sahte merkez varken genel etiket gizlenmemeli (CLAUDE.md 5.2.3)"
     kamera = veri["merkezler"][0]
     assert kamera == {"merkez_id": "M01", "iceride": 3, "giren_toplam": 4, "cikan_toplam": 1,
-                      "guncelleme": "2026-12-14T03:40:02", "kaynak": "webcam"}
+                      "guncelleme": "2026-12-14T03:40:02", "kaynak": "webcam", "sentetik": False}
     assert [m["merkez_id"] for m in veri["merkezler"]].count("M01") == 1
-    assert all(m["kaynak"] == "sahte" for m in veri["merkezler"][1:])
+    assert all(m["kaynak"] == "sahte" and m["sentetik"] is True for m in veri["merkezler"][1:])
     assert "kutular" not in json.dumps(veri), "kişi kutuları dışarı çıkmamalı, sadece sayılar"
+
+
+def test_hangi_merkez_gercek_hangisi_sentetik_acikca_yazilir():
+    veri = run.doluluk_verisi("M01", {"giren_toplam": 1}, run.diger_merkezler("M01"), "2026-12-14T03:40:02")
+    meta = veri["meta"]
+    assert meta["gercek_merkezler"] == ["M01"]
+    assert meta["sentetik_merkezler"] == [m["merkez_id"] for m in veri["merkezler"] if m["sentetik"]]
+    assert "M01" not in meta["sentetik_merkezler"] and meta["sentetik_merkezler"], "mock'ta başka merkez var"
+    assert meta["kaynak"] == "webcam+sahte"
+
+
+def test_ekrandaki_paket_sadece_webcam_satiri():
+    veri = run.doluluk_verisi("M01", {"giren_toplam": 2, "cikan_toplam": 1, "iceride": 1},
+                              run.diger_merkezler("M01"), "2026-12-14T03:40:02")
+    paket = run.kamera_paketi(veri)
+    dogrula("merkez_doluluk.json", paket)
+    assert paket["meta"]["sentetik"] is False and paket["meta"]["kaynak"] == "webcam"
+    assert [m["merkez_id"] for m in paket["merkezler"]] == ["M01"]
+    assert paket["merkezler"][0] == veri["merkezler"][0], "ekrandaki sayılar dosyadakiyle aynı olmalı"
+    assert veri["meta"]["sentetik"] is True, "paket üretmek dosya verisini değiştirmemeli"
+    notu = run.sentetik_notu(veri)
+    assert "M01: canlı webcam" in notu
+    assert all(m in notu for m in veri["meta"]["sentetik_merkezler"])
 
 
 def test_sadece_kamera_sentetik_degil():
     veri = run.doluluk_verisi("M01", {}, [], "2026-12-14T03:40:02")
     dogrula("merkez_doluluk.json", veri)
     assert veri["meta"]["sentetik"] is False and len(veri["merkezler"]) == 1
-    assert veri["merkezler"][0]["iceride"] == 0
+    assert veri["meta"]["sentetik_merkezler"] == [] and veri["meta"]["kaynak"] == "webcam"
+    assert veri["merkezler"][0]["iceride"] == 0 and veri["merkezler"][0]["sentetik"] is False
+    assert run.sentetik_notu(veri) is None
 
 
 def test_mock_yoksa_sadece_kamera(monkeypatch, tmp_path):
@@ -147,6 +172,8 @@ def test_uctan_uca_ekrana_sansurlu_kare_dosyaya_sayilar(monkeypatch, tmp_path):
     monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: 1)
     monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
     monkeypatch.setattr(run, "yaz_json", sahte_yaz)
+    # Sıralamayı sınıyoruz, dedektörü değil: MediaPipe modeli kuruluysa rastgele gürültüde "yüz" bulabiliyor.
+    monkeypatch.setattr(g, "_bulucu", type("YuzYok", (), {"yontem": "haar", "bul": lambda self, kare: []})())
 
     run.main(["--sadece-kamera"])
 

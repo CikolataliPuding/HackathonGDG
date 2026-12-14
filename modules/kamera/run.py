@@ -11,7 +11,8 @@ Gizlilik (CLAUDE.md 5.1):
 
 Çıktı: data/shared/merkez_doluluk.json, YAZMA_ARALIGI_SN saniyede bir ve çıkışta (atomik, yaz_json).
 Webcam tek bir merkezi temsil eder (varsayılan M01). Diğer merkezler data/mock/'tan "sahte" olarak
-eklenir; o durumda meta.sentetik true olur ve arayüz "Sentetik veri" etiketini gösterir.
+eklenir. Her satır kendi "sentetik" alanını taşır; meta.sentetik_merkezler / meta.gercek_merkezler hangisinin
+ne olduğunu söyler. Demo ekranı sadece cihazın kendi paketini (webcam satırı) gösterir, sentetikleri notla adlandırır.
 
 Çalıştırma:
     python -m modules.kamera.run
@@ -62,11 +63,17 @@ def diger_merkezler(merkez_id: str) -> list[dict]:
     except (OSError, json.JSONDecodeError) as hata:
         print(f"[kamera] UYARI: sahte merkezler okunamadı ({hata}); sadece {merkez_id} yazılacak.")
         return []
-    return [{**m, "kaynak": "sahte"} for m in merkezler if m.get("merkez_id") != merkez_id]
+    return [{**m, "kaynak": "sahte", "sentetik": True} for m in merkezler if m.get("merkez_id") != merkez_id]
 
 
 def doluluk_verisi(merkez_id: str, sonuc: dict, digerleri: list[dict], zaman: str) -> dict:
-    """merkez_doluluk.json içeriği (CLAUDE.md 4.5). Sadece sayılar; görüntüye ait hiçbir şey yok."""
+    """merkez_doluluk.json içeriği (CLAUDE.md 4.5). Sadece sayılar; görüntüye ait hiçbir şey yok.
+
+    Gerçek ve sentetik satırlar karışık olabildiği için (CLAUDE.md 5.2.3) hangisinin ne olduğu açıkça yazılır:
+    - Her merkezde "sentetik" (true/false) ve "kaynak" ("webcam" | "sahte").
+    - meta.sentetik: dosyada en az bir sentetik merkez varsa true (arayüzün genel etiketi için; gizlenmez).
+    - meta.sentetik_merkezler / meta.gercek_merkezler: arayüz etiketi merkez bazında gösterebilsin.
+    """
     giren, cikan = int(sonuc.get("giren_toplam", 0)), int(sonuc.get("cikan_toplam", 0))
     kamera = {
         "merkez_id": merkez_id,
@@ -75,12 +82,42 @@ def doluluk_verisi(merkez_id: str, sonuc: dict, digerleri: list[dict], zaman: st
         "cikan_toplam": cikan,
         "guncelleme": zaman,
         "kaynak": "webcam",
+        "sentetik": False,
     }
+    sentetikler = [m["merkez_id"] for m in digerleri]
     return {
-        # Sahte merkez varsa dosya kısmen sentetiktir; arayüz bunu etiketlesin (CLAUDE.md 5.2.3).
-        "meta": {"uretici": "rol1", "zaman": zaman, "kaynak": "webcam", "sentetik": bool(digerleri)},
+        "meta": {
+            "uretici": "rol1",
+            "zaman": zaman,
+            "kaynak": "webcam+sahte" if sentetikler else "webcam",
+            "sentetik": bool(sentetikler),
+            "gercek_merkezler": [merkez_id],
+            "sentetik_merkezler": sentetikler,
+        },
         "merkezler": [kamera, *digerleri],
     }
+
+
+def kamera_paketi(veri: dict) -> dict:
+    """Bu cihazın kendi ürettiği paket: sadece webcam satırı. Demo ekranındaki "Sunucuya giden veri" budur.
+
+    Sentetik merkezler dosyaya demo kolaylığı için eklenir; cihaz onları üretmez, ekranda da onun verisiymiş
+    gibi gösterilmez (ayrı bir notla belirtilir).
+    """
+    meta = {k: v for k, v in veri["meta"].items() if k not in ("gercek_merkezler", "sentetik_merkezler")}
+    return {
+        "meta": {**meta, "kaynak": "webcam", "sentetik": False},
+        "merkezler": [m for m in veri["merkezler"] if not m.get("sentetik")],
+    }
+
+
+def sentetik_notu(veri: dict) -> str | None:
+    """Demo panelinin altındaki not; sentetik merkez yoksa None."""
+    sentetikler = veri["meta"].get("sentetik_merkezler") or []
+    if not sentetikler:
+        return None
+    gercek = ", ".join(veri["meta"].get("gercek_merkezler", []))
+    return f"{gercek}: canlı webcam. Dosyaya ayrıca eklenen sentetik merkezler: {', '.join(sentetikler)}"
 
 
 def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
@@ -153,9 +190,11 @@ def main(argv: list[str] | None = None) -> None:
                 sonuc.get("iceride", 0),
                 sonuc.get("giren_toplam", 0),
                 sonuc.get("cikan_toplam", 0),
-                json.dumps(veri, ensure_ascii=False, indent=2),  # ekrandaki JSON = dosyaya son yazılan
+                # Ekranda cihazın kendi paketi (son yazılan dosyanın webcam satırı); sentetikler notta adıyla
+                json.dumps(kamera_paketi(veri), ensure_ascii=False, indent=2),
                 cizgi_yonu=sonuc.get("cizgi_yonu", arg.cizgi),
                 cizgi_x=sonuc.get("cizgi_x"),
+                not_metni=sentetik_notu(veri),
             )
             cv2.imshow(PENCERE_ADI, gorunum)
             tus = cv2.waitKey(1) & 0xFF
