@@ -35,7 +35,7 @@ Her rol kendi klasöründe çalışır. Başkasının klasöründe değişiklik 
 | Rol | Sorumluluk | Sahip olduğu klasör | Ürettiği dosya |
 |---|---|---|---|
 | Rol 1 | Apartman girişi kamerası: KVKK uyumlu giriş/çıkış sayımı; kamera simülatörü | `modules/kamera/` | `data/raw/cache/bina_kamera.json` (kilitli alan, paylaşılmaz) |
-| Rol 2 | Akıllı sayaç: doluluk tahmini, kamera ile olasılıksal birleştirme, acil durum kilidi, denetim kaydı; web arayüzü | `modules/sayac/`, `app/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json`, `data/shared/bina_durumu.json` |
+| Rol 2 | Akıllı sayaç: doluluk tahmini, kamera ile olasılıksal birleştirme, acil durum kilidi, denetim kaydı | `modules/sayac/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json`, `data/shared/bina_durumu.json` |
 | Rol 3 | Zemin katmanı, ısınma merkezleri, risk, atama, deprem verisi | `modules/toplanma/` | `data/shared/mahalleler.json`, `data/shared/merkezler.json`, `data/shared/atamalar.json`, `data/shared/deprem.json` |
 | Rol 4 | Entegrasyon, ortak kod, sayaç simülatörü ve "Deprem simüle et" akışı, ihtiyaç hesabı, sunum; diğerlerine destek | `modules/ortak/`, `modules/simulasyon/`, `modules/lojistik/`, `data/mock/` | `data/shared/ihtiyac.json`, `data/raw/sim/` |
 
@@ -52,14 +52,12 @@ ayaz/
 ├── requirements.txt
 ├── .gitignore
 ├── config.py                  # Senaryo sabitleri (Bölüm 6)
-├── app/
-│   └── streamlit_app.py       # Rol 4: ana uygulama
 ├── modules/
 │   ├── ortak/                 # Rol 4: şemalar, JSON okuma/yazma yardımcıları
 │   │   ├── schemas.py
 │   │   ├── io.py
 │   │   ├── harita_verisi.py   # OSM'den harita altlığı (yol, bina, mahalle adı)
-│   │   └── harita.py          # Altlığı folium haritasına çizer (internetsiz)
+│   │   └── harita.py          # Harita altlığı verisini okur (sayaç simülatörü kullanır)
 │   ├── kamera/                # Rol 1
 │   │   └── run.py
 │   ├── sayac/                 # Rol 2
@@ -82,7 +80,7 @@ ayaz/
 │   └── raw/                   # İndirilen veri setleri (repoya ASLA girmez)
 ├── scripts/
 │   └── gizlilik_kontrol.py    # CI: görüntü/video, data/raw, diske kare yazma, sentetik etiketi
-├── taslak/                    # Rol 4: arayüz tasarım taslağı (tek HTML dosyası)
+├── taslak/                    # Arayüz (#69): 3B tek sayfa, yerel sunucu (canlı Kandilli), OSM verisi üretici
 ├── docs/
 └── tests/
 ```
@@ -174,7 +172,7 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `islem`: `"kilit_acildi" | "okuma" | "okuma_reddedildi" | "kilit_kapatildi"` (elle) `| "kilit_kapandi"` (süre doldu, `kim: "sistem"`) `| "bina_durumu_bildirildi"` (#49) `| "kurcalama_tespit"` (#30).
 - `bitis`: sadece `kilit_acildi` kaydında, kilidin kapanacağı saat.
 - `ozet`: sha256 zinciri, `sha256(önceki_ozet + kayıt)`. Özensiz silme ya da değiştirmeyi `kilit.kaydi_dogrula()` yakalar; zinciri baştan hesaplayan birine karşı tam koruma için son özetin ayrıca saklanması gerekir. Sunumda bundan fazlası iddia edilmez (Bölüm 5.2).
-- Arayüz bina verisini ekranda gösterdiğinde `kilit.binalari_oku()` ile oturum ve kilit açılışı başına bir okuma kaydı düşer (Bölüm 5.1.4). Bu, Bölüm 4'teki "modüller birbirinin fonksiyonunu çağırmaz" kuralının bilinçli istisnasıdır: kilit, okumaların geçtiği tek kapıdır.
+- Bina verisini ekranda gösteren her arayüz `kilit.binalari_oku()` ile oturum ve kilit açılışı başına bir okuma kaydı düşer (Bölüm 5.1.4). Şu anki arayüz (#69) veriyi tarayıcıda simüle ettiği için kilidi de tarayıcıda simüle eder; gerçek veriye bağlandığında bu kapıdan geçmek zorundadır. Bu, Bölüm 4'teki "modüller birbirinin fonksiyonunu çağırmaz" kuralının bilinçli istisnasıdır: kilit, okumaların geçtiği tek kapıdır.
 
 ### 4.2.1 `bina_durumu.json` (Rol 2 yazar, #49)
 
@@ -494,21 +492,18 @@ Afet ilanında kilit modülü `bina_kamera.json`'u (4.10) okur ve her kameralı 
 - `binalar.json` içindeki `verisiz_binalar` 0 kişi sayılmaz; mahallede verisiz bina varsa `uyarilar` listesine "Kızılay: 3 binada veri yok" gibi mesaj eklenir.
 - Zaman kalırsa PuLP ile toplam mesafeyi en aza indiren sürüm.
 
-### 7.4 Rol 4 — `app/` ve `modules/ortak/`
+### 7.4 Rol 4 — `modules/ortak/` ve arayüz
 
 **İlk iş (12:30–12:45):** Repo iskeleti, `schemas.py`, `io.py`, `config.py` ve `data/mock/` altında Bölüm 4'teki her dosya için sahte örnek.
 
-**Arayüz (`app/streamlit_app.py`):**
-- Streamlit + `streamlit-folium`.
-- Üstte: "Normal gün" / "DEPREM" anahtarı, senaryo saati ve sıcaklığı, gerekiyorsa "Sentetik veri" etiketi.
-- Harita katmanları (açılıp kapanabilir): mahalle hasar ve risk renkleri, bina kişi aralıkları, verisiz binalar (gri, "Veri yok, insan olmadığı anlamına gelmez"), merkezler ve doluluk çubukları, atama okları, (ek iş) rota.
-- Yan panel sekmeleri: Kim nerede? · Risk · Merkezler · Denetim kaydı · Kamera.
-- Veriyi her zaman önce `data/shared/`'dan, yoksa `data/mock/`'tan oku. Böylece bir modül çökse bile demo açılır.
-- Otomatik yenileme: birkaç saniyede bir JSON'ları yeniden oku.
+**Arayüz (`taslak/ayaz_deprem_simulasyonu.html`, #69):**
+- Tek sayfa, MapLibre GL JS (`taslak/vendor/`). `python taslak/sunucu.py` ile `127.0.0.1:8765`'te açılır; sunucu sadece `taslak/`'ı sunar ve `/api/deprem` ile canlı Kandilli verir. Doğrudan dosya olarak da açılır (canlı Kandilli olmadan).
+- Normal gün 3B (uydu + arazi + OSM binaları, kişi verisi kilitli); deprem 2B, binalar olası kişi aralığının üst ucuna göre renkli, verisiz bina gri ("Veri yok, insan olmadığı anlamına gelmez").
+- Bina kartı: kişi ve aktif hane aralığı, verinin yaşı, kamera sayımı (küçük binada yok), kaynak uyumu, yıkık/sağlam bildirimi; öncelik listesi ve denetim kaydı.
+- Kişi, sayaç, kamera ve saha verileri tarayıcıda tohumlu simülasyon; "Simülasyon · sentetik veri" etiketi her zaman görünür.
+- OSM verisini `taslak/uret_sim.py` sayfaya gömer. Uydu (Esri), arazi ve fontlar internetten gelir.
 
 **Sunum:** 3 dakikalık demo akışı (proje dokümanı, Bölüm 7), vizyon slaytı (Bölüm 8), jüri soruları (Bölüm 10).
-
-**Arayüz artık Rol 2'de** (#57, `docs/ARAYUZ_TASARIMI.md`); yukarıdaki maddeler geçmiş kayıt olarak durur.
 
 ### 7.5 "Deprem simüle et" akışı (Rol 4 düzenler, `modules/simulasyon/`)
 
@@ -541,15 +536,12 @@ python -m modules.toplanma.run
 python -m modules.kamera.run     # webcam açar
 
 # Arayüz
-streamlit run app/streamlit_app.py
+python taslak/sunucu.py          # http://127.0.0.1:8765
 ```
 
 `requirements.txt` başlangıç listesi:
 
 ```
-streamlit
-streamlit-folium
-folium
 pandas
 numpy
 scikit-learn
