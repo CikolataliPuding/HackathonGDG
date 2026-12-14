@@ -222,3 +222,38 @@ def test_pulp_yoksa_none_doner(monkeypatch):
                         lambda ad, *a, **k: (_ for _ in ()).throw(ImportError()) if ad == "pulp" else
                         gercek_import(ad, *a, **k))
     assert ata_optimal([_mahalle("A", "Kritik", 10)], [_merkez("M1", 39.75, 39.49, 100)], {}) is None
+
+
+# --- mahalle sınırları (geopandas varsa) -------------------------------------
+def test_osm_mahalle_sinirlari(monkeypatch, tmp_path):
+    gpd = pytest.importorskip("geopandas")
+    from shapely.geometry import Point, box
+
+    gdf = gpd.GeoDataFrame(
+        {
+            "name": ["Kızılay Mahallesi", "Erzincan", "Atatürk", "Nokta Mah"],
+            "boundary": ["administrative", "administrative", None, None],
+            "admin_level": ["10", "4", None, None],          # il sınırı (4) alınmaz
+            "place": [None, None, "neighbourhood", "neighbourhood"],
+        },
+        geometry=[box(39.49, 39.75, 39.50, 39.76), box(38, 39, 40, 40), box(39.48, 39.74, 39.49, 39.75),
+                  Point(39.5, 39.75)],                       # nokta poligon değil, alınmaz
+        crs="EPSG:4326",
+    )
+    monkeypatch.setattr(osm, "_ozellikleri_cek", lambda etiketler: gdf)
+    monkeypatch.setattr(osm, "SINIR_CACHE", tmp_path / "s.json")
+    sinirlar = osm.mahalle_sinirlarini_cek(yenile=True)
+    assert set(sinirlar) == {"Kızılay", "Atatürk"}
+    assert sinirlar["Kızılay"]["type"] == "Polygon"
+
+
+def test_sinir_mahalle_kaydina_eklenir(monkeypatch):
+    from modules.toplanma import run
+
+    poligon = {"type": "Polygon", "coordinates": [[[39.49, 39.75], [39.5, 39.75], [39.5, 39.76], [39.49, 39.75]]]}
+    monkeypatch.setattr(osm, "mahalleleri_cek", lambda: [{"mahalle": "Kızılay", "lat": 39.75, "lon": 39.49}])
+    monkeypatch.setattr(osm, "mahalle_sinirlarini_cek", lambda: {"Kızılay": poligon})
+    liste, kaynak = run.mahalle_konumlari(cevrimdisi=False)
+    kizilay = next(m for m in liste if m["mahalle"] == "Kızılay")
+    assert kaynak == "osm" and kizilay["sinir"] == poligon
+    assert all("sinir" not in m for m in liste if m["mahalle"] != "Kızılay")  # yoksa alan hiç yazılmaz

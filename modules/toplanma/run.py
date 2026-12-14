@@ -39,6 +39,12 @@ def mahalle_konumlari(cevrimdisi: bool) -> tuple[list[dict], str]:
     for ad in config.YUKSEK_DUYARLI_MAHALLELER:
         if zemin.normalize_ad(ad) not in var_olan and ad in mock:
             liste.append({"mahalle": ad, "lat": mock[ad]["lat"], "lon": mock[ad]["lon"], "konum_kaynagi": "mock"})
+
+    # Sınır poligonu (GeoJSON) OSM'de varsa eklenir; yoksa alan hiç yazılmaz, arayüz daire çizer.
+    sinirlar = {zemin.normalize_ad(k): v for k, v in (osm.mahalle_sinirlarini_cek() or {}).items()}
+    for m in liste:
+        if (sinir := sinirlar.get(zemin.normalize_ad(m["mahalle"]))) is not None:
+            m["sinir"] = sinir
     return liste, "osm"
 
 
@@ -69,6 +75,7 @@ def bina_ozeti() -> tuple[dict[str, int], dict[str, int], str]:
 def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     if yenile:
         osm.mahalleleri_cek(yenile=True)
+        osm.mahalle_sinirlarini_cek(yenile=True)
         osm.merkezleri_cek(yenile=True)
 
     # 1) Mahalleler: konum + zemin + risk
@@ -93,6 +100,7 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
             # Varsayım: hasarlı binadaki kişiler merkeze gider (beklenen değer).
             "barinma_ihtiyaci": round(nufus * z["hasar_olasiligi"]),
             "lat": k["lat"], "lon": k["lon"], "konum_kaynagi": k["konum_kaynagi"],
+            **({"sinir": k["sinir"]} if "sinir" in k else {}),
         })
 
     # 2) Merkezler + anlık doluluk

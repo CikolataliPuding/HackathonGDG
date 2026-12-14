@@ -19,6 +19,12 @@ OSM_HATALARI = (OSError, ValueError, RuntimeError, ImportError, KeyError)
 
 MAHALLE_CACHE = CACHE_DIR / "osm_mahalleler.json"
 MERKEZ_CACHE = CACHE_DIR / "osm_merkezler.json"
+SINIR_CACHE = CACHE_DIR / "osm_mahalle_sinirlari.json"
+
+# Türkiye'de mahalle sınırları OSM'de genelde admin_level 8–10 arasında; il/ilçe (4, 6) alınmaz.
+MAHALLE_ADMIN_SEVIYELERI = {"8", "9", "10"}
+# Poligon sadeleştirme toleransı (derece, ~20 m). JSON'u küçük tutar, haritada fark edilmez.
+SADELESTIRME_DERECE = 0.0002
 
 
 def _cache_oku(yol):
@@ -142,3 +148,41 @@ def merkezleri_cek(yenile: bool = False) -> list[dict] | None:
     _cache_yaz(MERKEZ_CACHE, adaylar)
     print(f"[toplanma] {len(adaylar)} merkez adayı bulundu, önbelleğe yazıldı")
     return adaylar
+
+
+def _mahalle_poligonu_mu(satir) -> bool:
+    if satir.geometry.geom_type not in ("Polygon", "MultiPolygon"):
+        return False
+    if _deger(satir, "boundary") == "administrative":
+        return str(_deger(satir, "admin_level")) in MAHALLE_ADMIN_SEVIYELERI
+    return _deger(satir, "place") in ("neighbourhood", "quarter", "suburb")
+
+
+def mahalle_sinirlarini_cek(yenile: bool = False) -> dict[str, dict] | None:
+    """{"Kızılay": <GeoJSON geometri>} ya da None. OSM'de mahalle poligonu yoksa None."""
+    if not yenile and (onbellek := _cache_oku(SINIR_CACHE)) is not None:
+        return onbellek
+    try:
+        from shapely.geometry import mapping
+
+        print("[toplanma] OSM'den mahalle sınırları çekiliyor...")
+        gdf = _ozellikleri_cek({"boundary": "administrative", "place": ["neighbourhood", "quarter", "suburb"]})
+    except OSM_HATALARI as hata:
+        print(f"[toplanma] OSM sınır çekimi başarısız: {hata}")
+        return None
+
+    sinirlar: dict[str, dict] = {}
+    for _, satir in gdf.iterrows():
+        ad = _deger(satir, "name")
+        if not ad or not _mahalle_poligonu_mu(satir):
+            continue
+        ad = str(ad).replace(" Mahallesi", "").strip()
+        geom = satir.geometry.simplify(SADELESTIRME_DERECE, preserve_topology=True)
+        sinirlar.setdefault(ad, mapping(geom))
+
+    if not sinirlar:
+        print("[toplanma] OSM'de mahalle poligonu bulunamadı; harita nokta/daire ile çizilir")
+        return None
+    _cache_yaz(SINIR_CACHE, sinirlar)
+    print(f"[toplanma] {len(sinirlar)} mahalle sınırı bulundu, önbelleğe yazıldı")
+    return sinirlar
