@@ -281,6 +281,30 @@ Akışın başlangıcı: Kandilli'den (KRDAE) gelen olay, etkilenen bölge ve **
 - `kaynak` `"mock"` ya da `"elle"` ise `meta.sentetik` **true** olmak zorunda (şema doğrular) ve arayüzde etiket görünür.
 - Demo `config.DEPREM_ZAMANI` ile uyumlu: mock olayın saati odur (sayaç modeli deprem anına göre çalışır).
 
+### 4.9 `ihtiyac.json` (Rol 4 yazar, `modules/lojistik/ihtiyac.py`)
+
+Isınma merkezindeki kişi sayısından (Rol 1 kamera, `merkez_doluluk.json`) günlük yardım ihtiyacı. AGİS rotası (#23) soba ve jeneratör dağıtımını buradan okur.
+
+```json
+{
+  "meta": {"uretici": "rol4", "zaman": "...", "sentetik": true, "katsayilar_dogrulandi": true,
+           "katsayilar": {"su_litre_gun": 15, "gida_kcal_gun": 2100, "kapali_alan_m2": 4.5, "battaniye_adet": 2, "kisi_basina_soba": 25},
+           "varsayimlar": ["battaniye_adet: ilave battaniye sayısı (1) ekip varsayımı", "kisi_basina_soba: ekip varsayımı"],
+           "katsayi_kaynagi": "Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286, battaniye s.291; ..."},
+  "merkezler": [
+    {"merkez_id": "M01", "ad": "...", "kisi": 212, "kapasite": 300, "doluluk_orani": 0.707, "sentetik": false,
+     "ihtiyac": {"su_litre_gun": 3180, "gida_kcal_gun": 445200, "battaniye_adet": 424, "soba_adet": 9,
+                 "jenerator_adet": 1, "gereken_kapali_alan_m2": 954.0}}
+  ],
+  "toplam": {"su_litre_gun": 7290, "battaniye_adet": 972}
+}
+```
+
+- İhtiyaç, merkezde **şu an** bulunan kişiden hesaplanır; yoldaki kişiler dahil değildir.
+- Katsayılar `config.IHTIYAC_KISI_BASI`'nda, Sphere El Kitabı 2018 (Türkçe) sayfalarıyla: su 15 L/gün, gıda 2.100 kcal/gün, yaşam alanı soğuk iklimde 4,5 m² (asgari 3,5; soğuk/kentsel 4,5–5,5), battaniye en az 1 + soğukta ilave. Soba sayısı ve ilave battaniye adedi ekip varsayımıdır ve `meta.varsayimlar`'da listelenir; sunumda "varsayım" diye anılır (Bölüm 5.2). `katsayilar_dogrulandi: false` ise arayüz ve sunum sayıları kesin değer gibi göstermez.
+- Satır bazında `sentetik`: sayım webcam'den değil sahte veriden geliyorsa `true`.
+
+
 ---
 
 ## 5. Değişmez kurallar

@@ -215,6 +215,33 @@ class DepremDosyasi(_Taban):
     afet_ilani_onerisi: bool
 
 
+# 4.9 ihtiyac.json (Rol 4, modules/lojistik/ihtiyac.py)
+class Ihtiyac(_Taban):
+    su_litre_gun: float = Field(ge=0)
+    gida_kcal_gun: float = Field(ge=0)
+    battaniye_adet: int = Field(ge=0)
+    soba_adet: int = Field(ge=0)
+    jenerator_adet: int = Field(ge=0)
+    gereken_kapali_alan_m2: float = Field(ge=0)
+
+
+class MerkezIhtiyaci(_Taban):
+    merkez_id: str
+    kisi: int = Field(ge=0)
+    sentetik: bool
+    ihtiyac: Ihtiyac
+
+
+class IhtiyacMeta(Meta):
+    katsayilar_dogrulandi: bool
+
+
+class IhtiyacDosyasi(_Taban):
+    meta: IhtiyacMeta
+    merkezler: list[MerkezIhtiyaci]
+    toplam: dict[str, float] = {}
+
+
 SEMALAR: dict[str, type[BaseModel]] = {
     "binalar.json": BinalarDosyasi,
     "denetim_kaydi.json": DenetimDosyasi,
@@ -223,6 +250,7 @@ SEMALAR: dict[str, type[BaseModel]] = {
     "merkez_doluluk.json": MerkezDolulukDosyasi,
     "atamalar.json": AtamalarDosyasi,
     "deprem.json": DepremDosyasi,
+    "ihtiyac.json": IhtiyacDosyasi,
 }
 
 

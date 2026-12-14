@@ -63,3 +63,18 @@ DEPREM_ALARM_ESIGI = 5.0          # bu büyüklük ve üstü + demo bölgesini e
 ETKI_YARICAPI_A = -3.22
 ETKI_YARICAPI_B = 0.69
 ETKI_YARICAPI_MIN_KM = 10.0
+
+# İhtiyaç hesabı (modules/lojistik/ihtiyac.py): merkezdeki kişi sayısı × kişi başı ihtiyaç.
+# Kaynak: Sphere El Kitabı 2018, Türkçe baskı (docs/Sphere-Handbook-2018-Turkish.pdf; sayfalar PDF sayfasıdır).
+IHTIYAC_KISI_BASI = {
+    "su_litre_gun": 15,         # Sphere s.130: "Kişi başına günlük minimum 15 litre" (içme + evsel hijyen)
+    "gida_kcal_gun": 2100,      # Sphere s.225: "kişi başı günlük 2,100 kCal"
+    "kapali_alan_m2": 4.5,      # Sphere s.286: asgari 3,5 m²; soğuk iklim / kentsel ortamda 4,5–5,5 m² -> alt sınır
+    # Sphere s.291: en az 1; "soğuk iklimlerde ilave battaniye gereklidir" -> 1 + 1 (ilave sayısı varsayım)
+    "battaniye_adet": 2,
+}
+IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: Sphere'de sayı yok (s.292 sadece genel termal konfor)
+IHTIYAC_KATSAYILARI_DOGRULANDI = True   # su, gıda, kapalı alan el kitabından doğrulandı (14 Aralık)
+IHTIYAC_VARSAYIMLAR = ["battaniye_adet: ilave battaniye sayısı (1) ekip varsayımı", "kisi_basina_soba: ekip varsayımı"]
+IHTIYAC_KAYNAK = ("Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286 (soğuk iklim), "
+                  "battaniye s.291; soba ve ilave battaniye ekip varsayımı")
