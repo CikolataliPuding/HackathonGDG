@@ -70,7 +70,7 @@ _`main`'de (#3): kare alma, yüz ve baş bölgesi bulanıklaştırma, YOLO + Byt
 - [x] Doğruluk ve F1 (makro F1 0,87; sadece 03:00 tüketimi 0,44)
 - [x] `kilit.py`: `afet_ilan_et()`, `binalari_oku()`, `KILIT_SURESI_DK` sonra otomatik kapanma
 - [x] Denetim kaydına sadece ekleme (sha256 zinciri)
-- [x] #10 kilit kapanınca `binalar.json` boşalsın (`--afet` artık açık kalıp izliyor; hemen çıkmak için `--beklemeden`)
+- [x] #10 kilit kapanınca `binalar.json` boşalsın (`--afet` hemen döner, kilidi arka plandaki izleyici izliyor; #32)
 - [x] #11 denetim kaydına çapa, sunum notu düzeltildi
 - [ ] #26 Veri yaşı ve durumu: `binalar.json`'a `veri_yasi_dk` ve `veri_durumu` (ana akış, ~20 dk)
 - [ ] Arayüz: #16 DEPREM düğmesi, #17 otomatik yenileme, #19 komuta merkezi yerleşimi, #20 Leaflet'in yerel kopyası
