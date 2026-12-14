@@ -51,7 +51,9 @@ ayaz/
 ├── modules/
 │   ├── ortak/                 # Rol 4: şemalar, JSON okuma/yazma yardımcıları
 │   │   ├── schemas.py
-│   │   └── io.py
+│   │   ├── io.py
+│   │   ├── harita_verisi.py   # OSM'den harita altlığı (yol, bina, mahalle adı)
+│   │   └── harita.py          # Altlığı folium haritasına çizer (internetsiz)
 │   ├── kamera/                # Rol 1
 │   │   └── run.py
 │   ├── sayac/                 # Rol 2
@@ -70,6 +72,9 @@ ayaz/
 │   ├── mock/                  # Sahte örnek JSON'lar (repoya girer)
 │   ├── shared/                # Modüllerin gerçek çıktıları (repoya girmez)
 │   └── raw/                   # İndirilen veri setleri (repoya ASLA girmez)
+├── scripts/
+│   └── gizlilik_kontrol.py    # CI: görüntü/video, data/raw, diske kare yazma, sentetik etiketi
+├── taslak/                    # Rol 4: arayüz tasarım taslağı (tek HTML dosyası)
 ├── docs/
 └── tests/
 ```
@@ -94,7 +99,9 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 
 ```json
 {
-  "meta": {"uretici": "rol2", "zaman": "...", "sentetik": true, "afet_ilani": true},
+  "meta": {"uretici": "rol2", "zaman": "...", "sentetik": true, "afet_ilani": true,
+           "kilit_bitis": "2026-12-14T05:05:12",
+           "dogrulama": {"f1": 0.954, "f1_makro": 0.867, "aralik_kapsama": 0.917}},
   "binalar": [
     {
       "bina_id": "B001",
@@ -125,6 +132,8 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `kisi_min` / `kisi_max`: güven aralığı. Tek bir kesin sayı **yazma**.
 - `verisiz_binalar`: sayaç verisi olmayan binalar ("Veri yoksa gri", Bölüm 5.2.6). Kişi tahmini alanı **yoktur**; `0` da yazılmaz. `neden`: `"sayac_verisi_yok" | "sayac_arizali" | "abonelik_yok"` (gerekirse yenisi eklenebilir). Bir bina iki listede birden bulunmaz. Alan eskiden yoktu; okuyan kod yokluğunu boş liste saymalı.
 - `hasar_olasiligi`: Rol 3'ün `mahalleler.json` dosyasındaki zemin ağırlığından gelir. Rol 2 bunu okuyup binaya kopyalar.
+- `meta.kilit_bitis`: acil durum kilidinin kendiliğinden kapanacağı saat (Bölüm 5.1.5). Bu saat geçtiyse okuyan taraf binaları **göstermez**; arayüz ayrıca `modules.sayac.kilit.acik_mi()` ile kilidin güncel durumuna bakar.
+- `meta.dogrulama`: modelin sentetik veri üzerindeki doğrulama sonuçları (sunumdaki tek sayı `f1_makro`).
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
 
 ### 4.2 `denetim_kaydi.json` (Rol 2 yazar)
@@ -133,13 +142,19 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 {
   "meta": {"uretici": "rol2", "zaman": "..."},
   "kayitlar": [
-    {"zaman": "2026-12-14T03:05:12", "kim": "AFAD-Koordinasyon", "islem": "kilit_acildi", "bina_id": null, "gerekce": "Afet ilanı"},
-    {"zaman": "2026-12-14T03:06:40", "kim": "AFAD-Koordinasyon", "islem": "okuma", "bina_id": "B001", "gerekce": "Arama kurtarma önceliklendirme"}
+    {"zaman": "2026-12-14T03:05:12", "kim": "AFAD-Koordinasyon", "islem": "kilit_acildi", "bina_id": null,
+     "gerekce": "Afet ilanı", "bitis": "2026-12-14T05:05:12", "ozet": "3f1c…"},
+    {"zaman": "2026-12-14T03:06:40", "kim": "AFAD-Koordinasyon", "islem": "okuma", "bina_id": "B001",
+     "gerekce": "Arama kurtarma önceliklendirme", "ozet": "a92e…"}
   ]
 }
 ```
 
-Kayıtlara sadece ekleme yapılır; kayıt silinmez ya da değiştirilmez.
+- Kayıtlara sadece ekleme yapılır; kayıt silinmez ya da değiştirilmez. Kayıtları `modules/sayac/kilit.py` yazar; başka modül bu dosyaya doğrudan yazmaz.
+- `islem`: `"kilit_acildi" | "okuma" | "okuma_reddedildi" | "kilit_kapatildi"` (elle) `| "kilit_kapandi"` (süre doldu, `kim: "sistem"`).
+- `bitis`: sadece `kilit_acildi` kaydında, kilidin kapanacağı saat.
+- `ozet`: sha256 zinciri, `sha256(önceki_ozet + kayıt)`. Özensiz silme ya da değiştirmeyi `kilit.kaydi_dogrula()` yakalar; zinciri baştan hesaplayan birine karşı tam koruma için son özetin ayrıca saklanması gerekir. Sunumda bundan fazlası iddia edilmez (Bölüm 5.2).
+- Arayüz bina verisini ekranda gösterdiğinde `kilit.binalari_oku()` ile oturum ve kilit açılışı başına bir okuma kaydı düşer (Bölüm 5.1.4). Bu, Bölüm 4'teki "modüller birbirinin fonksiyonunu çağırmaz" kuralının bilinçli istisnasıdır: kilit, okumaların geçtiği tek kapıdır.
 
 ### 4.3 `mahalleler.json` (Rol 3 yazar)
 
@@ -200,6 +215,27 @@ Kapasite bilgisi bu dosyada yok, `merkezler.json`'dan alınır. Demoda tek webca
   "uyarilar": ["M02 kapasitesinin %90'ına ulaştı, yeni gelenler M03'e yönlendiriliyor"]
 }
 ```
+
+### 4.7 `harita.geojson` (Rol 4, statik harita altlığı)
+
+Modül çıktısı değil, demo bölgesinin sabit altlığı. `python -m modules.ortak.harita_verisi` OSM'den (Overpass) çeker ve `data/raw/cache/harita.geojson`'a yazar; `--mock` ile repodaki yedek `data/mock/harita.geojson` da güncellenir. Arayüz önce önbelleği, yoksa yedeği okur; sokak haritasını internetten çekmez.
+
+```json
+{
+  "type": "FeatureCollection",
+  "meta": {"uretici": "rol4", "zaman": "...", "kaynak": "OpenStreetMap (Overpass)",
+           "atif": "© OpenStreetMap katkıcıları (ODbL)", "sinir": [39.738, 39.476, 39.762, 39.508]},
+  "features": [
+    {"type": "Feature", "properties": {"tur": "mahalle", "ad": "Kızılay"}, "geometry": {"type": "Point", "coordinates": [39.4855, 39.7448]}},
+    {"type": "Feature", "properties": {"tur": "bina", "bina_turu": "yes"}, "geometry": {"type": "Polygon", "coordinates": [[...]]}},
+    {"type": "Feature", "properties": {"tur": "yol", "ana": true}, "geometry": {"type": "LineString", "coordinates": [...]}}
+  ]
+}
+```
+
+- Bölge `config.HARITA_SINIRI`'dan gelir. GeoJSON koordinat sırası `[boylam, enlem]`'dir (diğer dosyalardaki `lat`/`lon` alanlarının tersi).
+- Atıf (`meta.atif`) haritada görünmek zorundadır (ODbL lisansı).
+- `data/mock/` altındaki mahalle, bina ve merkez konumları bu altlıktaki gerçek konumlara oturtulmuştur; adlar ve sayılar uydurmadır.
 
 ---
 

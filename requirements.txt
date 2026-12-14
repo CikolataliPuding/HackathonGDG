@@ -6,9 +6,13 @@ numpy
 scikit-learn
 osmnx
 networkx
-opencv-python
+# OpenCV 5'te Haar yüz tespiti (cv2.CascadeClassifier) yok, kamera bulanıklaştırması çöker (#8).
+# mediapipe kendi bağımlılığı olarak opencv-contrib-python çektiği için ikisi de sabit.
+opencv-python<5
+opencv-contrib-python<5
 mediapipe
 ultralytics
+lap>=0.5.12
 pulp
 pydantic>=2
 requests
