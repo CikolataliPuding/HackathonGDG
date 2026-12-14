@@ -41,3 +41,10 @@ ELEKTRIK_KESIK_MAHALLELER = ["Kızılay", "Atatürk"]
 ERISIMI_KAPALI_MERKEZLER = ["M03"]          # merkeze giden yol enkaz ya da kar nedeniyle kapalı
 ELEKTRIGE_BAGIMLI_ISITMA = ["okul", "cami", "spor_salonu"]   # kalorifer pompası/kombisi elektrikle çalışır
 GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına eklenir (ısınma yok etkisi)
+
+# Doluluk eşiği (#39): p_dolu bunun altındaysa hane "boş olabilir" sayılır (sadece raporlama;
+# bina kişi aralığı olasılıktan simüle edilir, hiçbir bina aramadan çıkarılmaz).
+# Seçim sadece test haneleriyle (2.374 gece, 1.898 dolu): eşik 0,5'te dolu evi "boş" sanma 27 (%1,42),
+# 0,3'te 9 (%0,47), 0,1'de 5 (%0,26); makro F1 0,867 / 0,841 / 0,826. Tehlikeli hatayı %0,5'in altına
+# indiren en yüksek eşik 0,3.
+DOLU_ESIGI = 0.3

@@ -63,3 +63,17 @@ def test_son_okuma_zamani(tablolar):
     assert b.loc[verisiz, "son_okuma_zamani"].isna().all()
     yas = (pd.Timestamp(config.DEPREM_ZAMANI) - pd.to_datetime(b.loc[~verisiz, "son_okuma_zamani"]))
     assert (yas > pd.Timedelta(0)).all()
+
+
+def test_binalar_gercek_osm_sekillerine_oturur(tablolar):
+    # Gerçekçi harita: her bina kendi mahallesine yakın gerçek bir OSM bina şeklinde, ikisi aynı yerde değil
+    b = tablolar["binalar"]
+    if "taban_alani_m2" not in b or b["taban_alani_m2"].isna().all():
+        pytest.skip("harita altlığı yok")
+    oturan = b[b["taban_alani_m2"].notna()]
+    assert len(oturan) == len(b)
+    assert not oturan.duplicated(["lat", "lon"]).any()
+    # büyüklük eşleşmesi: mahalle içinde daire sayısı arttıkça taban alanı azalmaz
+    for _, g in oturan.groupby("mahalle"):
+        g = g.sort_values("daire_sayisi", kind="stable")
+        assert g["taban_alani_m2"].is_monotonic_increasing
