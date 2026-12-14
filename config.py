@@ -53,7 +53,9 @@ DOLU_ESIGI = 0.3
 # edilip çözüldükten sonra (dakikalar içinde) yayınlanır; AYAZ için müdahale tetikleyicisidir.
 # Adres ve biçim 14 Aralık 2026'da kontrol edildi: <pre> içinde sabit sütunlu metin tablo, windows-1254,
 # sütunlar "Tarih Saat Enlem(N) Boylam(E) Derinlik(km) MD ML Mw Yer Çözüm Niteliği", boş büyüklük "-.-".
-KANDILLI_URL = "http://www.koeri.boun.edu.tr/scripts/lst0.asp"
+# Sayfa yalnızca HTTP ile sunuluyor (14 Aralık 2026: https:// bağlantısı açılmıyor). Çekilen veri kamuya açık
+# deprem listesi; giden istekte kişisel veri yok, gelen yanıt sadece okunur ve şemayla doğrulanır.
+KANDILLI_URL = "http://www.koeri.boun.edu.tr/scripts/lst0.asp"  # NOSONAR python:S5332, gerekçe yukarıda
 KANDILLI_ZAMAN_ASIMI_SN = 10
 DEPREM_ALARM_ESIGI = 5.0          # bu büyüklük ve üstü + demo bölgesini etkiliyorsa afet ilanı ÖNERİSİ
 # Etki yarıçapı (YAKLAŞIK, VARSAYIM): Wells & Coppersmith (1994) yüzey kırığı uzunluğu bağıntısından esinli
