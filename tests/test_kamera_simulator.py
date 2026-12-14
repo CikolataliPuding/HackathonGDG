@@ -91,11 +91,54 @@ def test_zamanlar_deprem_anina_gore(binalar):
         assert x["hata"] is None
 
 
-def test_normal_gunde_bina_listesi_mocktan(monkeypatch):
-    bos = {"meta": {"uretici": "rol2", "zaman": "x", "afet_ilani": False}, "binalar": [], "verisiz_binalar": []}
-    monkeypatch.setattr(sim, "oku_json", lambda ad: (bos, "shared"))
-    liste = sim.bina_listesi()
-    assert len(liste) > 0 and all("bina_id" in b for b in liste)
+BOS_BINALAR = {"meta": {"uretici": "rol2", "zaman": "x", "afet_ilani": False}, "binalar": [], "verisiz_binalar": []}
+
+
+def _bina_kaydi(tmp_path):
+    yol = tmp_path / "binalar.csv"
+    yol.write_text("bina_id,mahalle,lat,lon,daire_sayisi,veri_eksik_neden,son_okuma_zamani,taban_alani_m2\n"
+                   "B001,Kızılay,39.7,39.4,14,,2026-12-14T02:39:00,417.0\n"
+                   "B040,Hocabey,39.7,39.4,6,abonelik_yok,,120.0\n", encoding="utf-8")
+    return yol
+
+
+def test_normal_gunde_bina_listesi_sayacin_kaydindan(monkeypatch, tmp_path):
+    # Akışta kamera simülatörü afet ilanından önce çalışır: binalar.json boş. Kimlikler sayaçla aynı olmalı.
+    monkeypatch.setattr(sim, "oku_json", lambda ad: (BOS_BINALAR, "shared"))
+    monkeypatch.setattr(sim, "SAYAC_BINA_KAYDI", _bina_kaydi(tmp_path))
+    liste, kaynak = sim.bina_listesi()
+    assert kaynak == "sayacın bina kaydı"
+    assert [(b["bina_id"], b["daire_sayisi"]) for b in liste] == [("B001", 14), ("B040", 6)]
+
+
+def test_afet_ilaninda_binalar_json_oncelikli(monkeypatch, tmp_path):
+    dolu = {"meta": {"uretici": "rol2", "zaman": "x", "afet_ilani": True},
+            "binalar": [{"bina_id": "B007", "daire_sayisi": 8}], "verisiz_binalar": []}
+    monkeypatch.setattr(sim, "oku_json", lambda ad: (dolu, "shared"))
+    monkeypatch.setattr(sim, "SAYAC_BINA_KAYDI", _bina_kaydi(tmp_path))
+    liste, kaynak = sim.bina_listesi()
+    assert [b["bina_id"] for b in liste] == ["B007"] and kaynak.startswith("binalar.json")
+
+
+def test_sayac_hic_calismadiysa_mocka_duser(monkeypatch, tmp_path):
+    monkeypatch.setattr(sim, "oku_json", lambda ad: (BOS_BINALAR, "shared"))
+    monkeypatch.setattr(sim, "SAYAC_BINA_KAYDI", tmp_path / "yok.csv")
+    liste, kaynak = sim.bina_listesi()
+    assert len(liste) > 0 and kaynak.startswith("mock")
+
+
+def test_bozuk_bina_kaydi_mocka_duser(monkeypatch, tmp_path):
+    bozuk = tmp_path / "binalar.csv"
+    bozuk.write_text("bina_id,mahalle\nB001,Kızılay\n", encoding="utf-8")  # daire_sayisi yok
+    monkeypatch.setattr(sim, "oku_json", lambda ad: (BOS_BINALAR, "shared"))
+    monkeypatch.setattr(sim, "SAYAC_BINA_KAYDI", bozuk)
+    assert sim.bina_listesi()[1].startswith("mock")
+
+
+def test_sayac_bina_kaydi_yolu_sayac_moduluyle_ayni():
+    pytest.importorskip("pandas")
+    from modules.sayac import veri
+    assert sim.SAYAC_BINA_KAYDI == veri.CIKTI_DIR / "binalar.csv"
 
 
 def test_tablo_sadece_goster_ile(monkeypatch, capsys, binalar):

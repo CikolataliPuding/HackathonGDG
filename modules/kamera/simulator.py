@@ -20,8 +20,16 @@ Kurallar (4.10, 5.1.7):
 - `meta.kaynak = "simulasyon"`, `meta.sentetik = true`. `hata` null: bu oranlar ölçülmedi (4.10).
 
 Girdi: "gerçek" kişi sayısı Rol 4'ün sayaç simülatöründen (`data/raw/sim/`) gelecek; biçimi henüz belli değil.
-O gelene kadar `uret(..., gercek=None)` sayıyı daire sayısından kendisi üretir. Bina listesi binalar.json'dan;
-normal günde paylaşılan binalar.json boş olduğu için (5.1.2) liste data/mock/binalar.json'daki demo binalarından alınır.
+O gelene kadar `uret(..., gercek=None)` sayıyı daire sayısından kendisi üretir.
+
+Bina listesi (bina_listesi()), kamera sayımının sayaçla AYNI binalara eşleşmesi için şu sırayla:
+  1. Paylaşılan binalar.json (afet ilanında dolu).
+  2. Sayacın bina kaydı data/raw/sentetik/binalar.csv (SAYAC_BINA_KAYDI). Akışta (7.5) kamera simülatörü afet
+     ilanından ÖNCE çalışır; o anda binalar.json boştur (5.1.2). Mock'a düşülseydi kimlikler aynı ama binalar
+     farklı olurdu (ör. B001 sayaçta 14, mock'ta 16 daire) ve birleştirme kamera sayısını yanlış binaya bağlardı.
+     Bu dosya bir sözleşme değil, Rol 2'nin ham verisi; Rol 4'ün sayaç simülatörü (data/raw/sim/) gelince asıl
+     kaynak o olmalı.
+  3. data/mock/binalar.json (sayaç hiç çalışmadıysa demo yine açılsın).
 
 Tek başına: python -m modules.kamera.simulator [--tohum 2026] [--goster]
   --goster: sayımları terminalde bina bina yazar (GEÇİCİ deneme görünümü; sadece simülasyon verisi).
@@ -29,12 +37,17 @@ Tek başına: python -m modules.kamera.simulator [--tohum 2026] [--goster]
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
 from datetime import datetime, timedelta
 
 import config
-from modules.ortak.io import CACHE_DIR, MOCK_DIR, oku_json, yaz_json
+from modules.ortak.io import CACHE_DIR, MOCK_DIR, RAW_DIR, oku_json, yaz_json
+
+# Rol 2'nin bina kaydı (modules/sayac/veri.CIKTI_DIR / "binalar.csv"). Sayaç modülü pandas istediği için import
+# edilmez; yol burada tekrar yazılır. Sütunlar: bina_id, mahalle, lat, lon, daire_sayisi, ...
+SAYAC_BINA_KAYDI = RAW_DIR / "sentetik" / "binalar.csv"
 
 # --- Demo varsayımları (gerçek veri değil) -------------------------------------------------------------
 HANE_BUYUKLUGU = 2.3  # daire başına kişi (sahte veri ölçeği)
@@ -43,15 +56,29 @@ GECIS_DAIRE = (2.0, 3.2)  # sıfırlamadan depreme kadar daire başına gerçek 
 SIFIRLAMA_ONCESI_SAAT = 23  # son sıfırlama depremden bu kadar saat önce (sayaç elle eşitlendi varsayımı)
 
 
-def bina_listesi() -> list[dict]:
-    """Simülasyonun binaları: paylaşılan binalar.json doluysa ondan, değilse (normal gün) mock demo binalarından."""
-    veri, _ = oku_json("binalar.json")
+def _sayac_bina_kaydi(yol=None) -> list[dict]:
+    """Sayacın bina kaydını okur (yoksa ya da okunamazsa boş liste)."""
+    yol = yol or SAYAC_BINA_KAYDI
+    try:
+        with open(yol, encoding="utf-8", newline="") as f:
+            return [{"bina_id": r["bina_id"], "mahalle": r.get("mahalle", ""), "daire_sayisi": int(r["daire_sayisi"])}
+                    for r in csv.DictReader(f)]
+    except (OSError, KeyError, ValueError):
+        return []
+
+
+def bina_listesi() -> tuple[list[dict], str]:
+    """Simülasyonun binaları ve kaynağı (modül notu: binalar.json > sayacın bina kaydı > mock)."""
+    veri, kaynak = oku_json("binalar.json")
     binalar = veri.get("binalar", []) + veri.get("verisiz_binalar", [])
-    if not binalar:
-        with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
-            veri = json.load(f)
-        binalar = veri.get("binalar", []) + veri.get("verisiz_binalar", [])
-    return binalar
+    if binalar:
+        return binalar, f"binalar.json ({kaynak})"
+    binalar = _sayac_bina_kaydi()
+    if binalar:
+        return binalar, "sayacın bina kaydı"
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    return veri.get("binalar", []) + veri.get("verisiz_binalar", []), "mock binalar.json (sayaç henüz çalışmadı)"
 
 
 def _bernoulli_say(rng: random.Random, n: int, p: float) -> int:
@@ -138,10 +165,11 @@ def main(argv: list[str] | None = None) -> None:
     arg.add_argument("--tohum", type=int, default=config.SIM_TOHUM, help="aynı tohum aynı sayıları verir")
     arg.add_argument("--goster", action="store_true", help="sayımları terminalde bina bina yaz (geçici deneme)")
     a = arg.parse_args(argv)
-    binalar = bina_listesi()
+    binalar, kaynak = bina_listesi()
     veri = uret(binalar, tohum=a.tohum)
     yol = yaz_json("bina_kamera.json", veri, klasor=CACHE_DIR)  # kilitli alan, data/shared değil (5.1.7)
-    print(f"[kamera-sim] {len(binalar)} bina, {len(veri['binalar'])} kameralı -> {yol} (SİMÜLASYON, tohum {a.tohum})")
+    print(f"[kamera-sim] {len(binalar)} bina ({kaynak}), {len(veri['binalar'])} kameralı -> {yol} "
+          f"(SİMÜLASYON, tohum {a.tohum})")
     if a.goster:
         print(tablo_metni(veri, binalar))
 
