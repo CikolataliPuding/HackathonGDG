@@ -17,9 +17,14 @@ ya da değiştiren bir fonksiyon yoktur. Kurcalamaya karşı iki katman (#11):
    Özensiz silme ya da değiştirme zinciri kırar.
 2. Çapa: son özet ve kayıt sayısı ayrı bir dosyada da tutulur (CAPA_DOSYASI). Bir kaydı silip
    zinciri baştan hesaplayan biri de çapayla uyuşmaz.
+3. Kalıcı tespit (#30): her yazmadan önce kayıt çapayla karşılaştırılır; uyumsuzsa önce
+   "kurcalama_tespit" kaydı düşülür ve tespit çapaya da işlenir. Böylece silmeden sonraki ilk
+   yazma silmeyi "uyumlu" hale getiremez. Bilinçli temiz başlangıç için `sifirla()` iki
+   dosyayı birlikte arşive taşır (`python -m modules.sayac.run --sifirla`).
 
 Sınır (dürüstlük, CLAUDE.md 5.2): çapa şimdilik aynı makinede duruyor; iki dosyaya birden
-yazabilen biri ikisini de değiştirebilir. Tam koruma için çapanın ayrı bir sunucuda ya da
+yazabilen biri ikisini de değiştirebilir ya da ikisini birden silip temiz başlangıç gibi
+gösterebilir. Tam koruma için çapanın ayrı bir sunucuda ya da
 bir kez yazılabilir bir depoda tutulması gerekir.
 
 Kilit durumu ve model tahminleri modülün özel deposunda (data/raw/cache/, repoya girmez)
@@ -62,52 +67,115 @@ def _ozet(onceki: str, kayit: dict) -> str:
     return hashlib.sha256((onceki + json.dumps(govde, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
 
 
-def _kayit_ekle(islem: str, kim: str, gerekce: str, bina_id: str | None = None,
-                simdi: datetime | None = None, **ek) -> dict:
-    kayitlar = _kayitlari_oku()
+def _yaz(kayitlar: list[dict], islem: str, kim: str, gerekce: str, bina_id: str | None,
+         simdi: datetime | None, ek: dict) -> tuple[list[dict], dict]:
     onceki = kayitlar[-1].get("ozet", _BASLANGIC_OZETI) if kayitlar else _BASLANGIC_OZETI
     kayit = {"zaman": _simdi(simdi).isoformat(), "kim": kim, "islem": islem,
              "bina_id": bina_id, "gerekce": gerekce, **ek}
     kayit["ozet"] = _ozet(onceki, kayit)
-    yaz_json(DENETIM_ADI, {"meta": meta("rol2", sentetik=True), "kayitlar": [*kayitlar, kayit]},
-             klasor=DENETIM_KLASORU)
-    _capa_yaz(kayit["ozet"], len(kayitlar) + 1)
+    return [*kayitlar, kayit], kayit
+
+
+def _kayit_ekle(islem: str, kim: str, gerekce: str, bina_id: str | None = None,
+                simdi: datetime | None = None, **ek) -> dict:
+    """Kayıt ekler. Önce kayıt dosyasını çapayla karşılaştırır (#30): uyumsuzluk varsa
+    (kayıt silinmiş/kesilmiş/değiştirilmiş, çapa silinmiş) önce kalıcı bir
+    "kurcalama_tespit" kaydı düşer; yeni yazma eski kurcalamayı gizleyemez."""
+    kayitlar = _kayitlari_oku()
+    capa = _capa_oku()
+    kurcalamalar = list(capa.get("kurcalamalar", [])) if capa else []
+    sorun = _tutarsizlik(kayitlar, capa)
+    if sorun:
+        tespit = {"neden": sorun, "eski_kayit_sayisi": capa.get("kayit_sayisi") if capa else None,
+                  "yeni_kayit_sayisi": len(kayitlar), "eski_son_ozet": capa.get("son_ozet") if capa else None}
+        kayitlar, k = _yaz(kayitlar, "kurcalama_tespit", "sistem",
+                           f"Denetim kaydı çapayla uyuşmuyor: {sorun}", None, simdi, tespit)
+        kurcalamalar.append({"zaman": k["zaman"], **tespit})
+    kayitlar, kayit = _yaz(kayitlar, islem, kim, gerekce, bina_id, simdi, ek)
+    yaz_json(DENETIM_ADI, {"meta": meta("rol2", sentetik=True), "kayitlar": kayitlar}, klasor=DENETIM_KLASORU)
+    _capa_yaz(kayit["ozet"], len(kayitlar), kurcalamalar)
     return kayit
 
 
-def _capa_yaz(son_ozet: str, kayit_sayisi: int) -> None:
+def _capa_oku() -> dict | None:
+    if not CAPA_DOSYASI.exists():
+        return None
+    return json.loads(CAPA_DOSYASI.read_text(encoding="utf-8"))
+
+
+def _capa_yaz(son_ozet: str, kayit_sayisi: int, kurcalamalar: list[dict] | None = None) -> None:
     CAPA_DOSYASI.parent.mkdir(parents=True, exist_ok=True)
-    CAPA_DOSYASI.write_text(json.dumps({"son_ozet": son_ozet, "kayit_sayisi": kayit_sayisi}), encoding="utf-8")
+    CAPA_DOSYASI.write_text(json.dumps({"son_ozet": son_ozet, "kayit_sayisi": kayit_sayisi,
+                                        "kurcalamalar": kurcalamalar or []}, ensure_ascii=False),
+                            encoding="utf-8")
+
+
+def _zincir_saglam(kayitlar: list[dict]) -> bool:
+    onceki = _BASLANGIC_OZETI
+    for k in kayitlar:
+        if "ozet" not in k or k["ozet"] != _ozet(onceki, k):   # zincir öncesi ya da bozuk kayıt
+            return False
+        onceki = k["ozet"]
+    return True
+
+
+def _tutarsizlik(kayitlar: list[dict], capa: dict | None) -> str | None:
+    """Kayıt dosyası ile çapa uyuşmuyorsa nedeni; uyuşuyorsa (ya da ikisi de yoksa) None."""
+    if capa is None:
+        return "çapa yok ama kayıt var" if kayitlar else None
+    if not _zincir_saglam(kayitlar):
+        return "zincir kırık"
+    son = kayitlar[-1].get("ozet") if kayitlar else None
+    if capa.get("kayit_sayisi") != len(kayitlar) or capa.get("son_ozet") != son:
+        return (f"kayıt sayısı {capa.get('kayit_sayisi')} olmalıydı, {len(kayitlar)} bulundu"
+                if capa.get("kayit_sayisi") != len(kayitlar) else "son kayıt değiştirilmiş")
+    return None
 
 
 def dogrulama_raporu() -> dict:
-    """{"zincir": bool, "capa": "uyumlu" | "uyumsuz" | "yok", "kayit_sayisi": int}"""
+    """{"zincir": bool, "capa": "uyumlu" | "uyumsuz" | "yok", "kayit_sayisi": int,
+        "kurcalama": int}  — kurcalama: şimdiye kadar tespit edilip çapaya işlenmiş sayısı."""
     kayitlar = _kayitlari_oku()
-    onceki, zincir = _BASLANGIC_OZETI, True
-    for k in kayitlar:
-        if "ozet" not in k or k["ozet"] != _ozet(onceki, k):   # zincir öncesi ya da bozuk kayıt
-            zincir = False
-            break
-        onceki = k["ozet"]
-
-    if not CAPA_DOSYASI.exists():
-        capa = "yok"
+    capa = _capa_oku()
+    if capa is None:
+        durum_ = "yok"
     else:
-        c = json.loads(CAPA_DOSYASI.read_text(encoding="utf-8"))
-        son = kayitlar[-1].get("ozet") if kayitlar else None
-        capa = "uyumlu" if (c.get("son_ozet") == son and c.get("kayit_sayisi") == len(kayitlar)) else "uyumsuz"
-    return {"zincir": zincir, "capa": capa, "kayit_sayisi": len(kayitlar)}
+        durum_ = "uyumsuz" if _tutarsizlik(kayitlar, capa) else "uyumlu"
+    tespit_kayitlari = sum(k.get("islem") == "kurcalama_tespit" for k in kayitlar)
+    kurcalama = max(len(capa.get("kurcalamalar", [])) if capa else 0, tespit_kayitlari)
+    return {"zincir": _zincir_saglam(kayitlar), "capa": durum_, "kayit_sayisi": len(kayitlar),
+            "kurcalama": kurcalama}
 
 
 def kaydi_dogrula() -> bool:
-    """Zincir sağlam VE çapa uyumluysa True. Hiç kayıt yoksa (ve çapa yoksa) True.
+    """Zincir sağlam, çapa uyumlu VE geçmişte kurcalama tespit edilmemişse True.
 
-    Çapası olmayan dolu kayıt da False sayılır: çapayı silmek kurcalamayı gizlemesin.
+    Hiç kayıt ve çapa yoksa True (temiz başlangıç). Çapası olmayan dolu kayıt False:
+    çapayı silmek kurcalamayı gizlemesin. Tespit edilen kurcalama kalıcıdır (#30).
     """
     r = dogrulama_raporu()
+    if r["kurcalama"]:
+        return False
     if r["kayit_sayisi"] == 0:
         return r["capa"] in ("yok", "uyumlu")
     return r["zincir"] and r["capa"] == "uyumlu"
+
+
+def sifirla(arsiv_klasoru: Path | None = None) -> list[Path]:
+    """Demo için bilinçli temiz başlangıç: kayıt ve çapayı BİRLİKTE arşive taşır (silmez).
+
+    Kurcalama sayılmaz, çünkü iki dosya birlikte ve bir arada saklanarak kaldırılır.
+    """
+    arsiv = arsiv_klasoru or (CACHE_DIR.parent / "arsiv")
+    arsiv.mkdir(parents=True, exist_ok=True)
+    damga = datetime.now().strftime("%Y%m%dT%H%M%S")
+    tasinan = []
+    for kaynak, ad in ((DENETIM_KLASORU / DENETIM_ADI, "denetim_kaydi"), (CAPA_DOSYASI, "denetim_capa")):
+        if kaynak.exists():
+            hedef = arsiv / f"{ad}_{damga}.json"
+            kaynak.replace(hedef)
+            tasinan.append(hedef)
+    return tasinan
 
 
 # --- Paylaşılan binalar dosyası --------------------------------------------------------

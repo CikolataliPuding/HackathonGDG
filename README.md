@@ -41,6 +41,7 @@ python -m modules.toplanma.run --cevrimdisi
 python -m modules.sayac.run --afet
 python -m modules.sayac.run --afet --izleyicisiz  # arka plan izleyicisi olmadan (arayüz açıksa süre dolunca yine boşalır)
 python -m modules.sayac.run --kapat               # kilidi elle kapat, binaları boşalt
+python -m modules.sayac.run --sifirla             # demo öncesi temiz denetim kaydı (eski kayıt ve çapası data/raw/arsiv/'e taşınır)
 
 # 3) Toplanma tekrar: sayaçtan gelen binalarla
 python -m modules.toplanma.run --cevrimdisi
