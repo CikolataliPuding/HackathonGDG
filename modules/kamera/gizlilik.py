@@ -31,6 +31,7 @@ HAAR_OLCEK = 1.1  # detectMultiScale scaleFactor
 HAAR_KOMSU = 5  # minNeighbors; düşürmek daha çok yakalar ama yanlış alarm artar
 HAAR_MIN_BOYUT = 30  # piksel; 640 px karede bundan küçük yüz aranmaz
 BIRLESTIRME_IOU = 0.2  # bu kadar örtüşen kutular (ör. ön + profil) tek kutuda birleşir
+AYNI_YUZ_IOU = 0.3  # MediaPipe ile bu kadar örtüşen profil kutusu aynı yüz sayılır ve atılır
 
 YAPISKAN_KARE = 15  # kaybolan yüz kaç kare daha bulanık tutulur (~0,5 sn @30 fps). Tracker kurulurken okunur.
 YAPISKAN_GENISLETME = 0.25  # hatırlanan kutu, baş hareket etmiş olabileceği için her yönde bu oranda büyütülür
@@ -107,6 +108,12 @@ def _birlesim(a: Kutu, b: Kutu) -> Kutu:
     x0, y0 = min(a[0], b[0]), min(a[1], b[1])
     x1, y1 = max(a[0] + a[2], b[0] + b[2]), max(a[1] + a[3], b[1] + b[3])
     return x0, y0, x1 - x0, y1 - y0
+
+
+def _ayni_yuz(a: Kutu, b: Kutu) -> bool:
+    """İki tespit aynı yüz mü: belirgin örtüşme ya da birinin merkezi ötekinin içinde."""
+    cx, cy = a[0] + a[2] / 2, a[1] + a[3] / 2
+    return _iou(a, b) > AYNI_YUZ_IOU or (b[0] <= cx <= b[0] + b[2] and b[1] <= cy <= b[1] + b[3])
 
 
 def _birlestir(adaylar: list[tuple[Kutu, str]]) -> list[tuple[Kutu, str]]:
@@ -211,10 +218,11 @@ class _YuzBulucu:
             adaylar += [(k, "haar") for k in _haar_calistir(self._haar_on, gri)]
         profiller = self._profil_bul(gri) if self._haar_profil is not None else []
         if self.yontem == "mediapipe":
-            # MediaPipe kutusu yüze sıkı oturur; onunla örtüşen profil kutusu aynı yüzdür. Birleşime girerse
-            # sansürü gereksiz büyütür, o yüzden atılır. Örtüşmeyen profil (MediaPipe'ın kaçırdığı yüz) kalır.
+            # MediaPipe kutusu yüze sıkı oturur; onunla büyük ölçüde örtüşen profil kutusu AYNI yüzdür ve birleşime
+            # girerse sansürü gereksiz büyütür, o yüzden atılır. Sadece kenardan değen profil ise yandaki başka bir
+            # kişinin (ör. kapıda üst üste binen, yana dönük) yüzü olabilir: kalır ve sansürlenir.
             mp_kutulari = [k for k, _ in adaylar]
-            profiller = [p for p in profiller if not any(_kesisim(p, m) > 0 for m in mp_kutulari)]
+            profiller = [p for p in profiller if not any(_ayni_yuz(p, m) for m in mp_kutulari)]
         adaylar += [(k, "profil") for k in profiller]
         return _birlestir(adaylar)
 
@@ -373,31 +381,50 @@ def bulaniklastir(kare: np.ndarray) -> np.ndarray:
     return yuzleri_bulaniklastir(kare)[0]
 
 
+def _yuzu_bulunan_kisiler(bantlar: list[Kutu], yuzler: list[Kutu]) -> set[int]:
+    """Yüzü bu karede zaten sansürlenmiş kişilerin (bant) indeksleri.
+
+    Her yüz EN FAZLA BİR kişiye verilir: bandıyla kesişen ve yüz merkezi kişinin genişliği içinde kalan
+    adaylardan, bant merkezi yüz merkezine en yakın olana. Göğüste çıkan yanlış bir yüz bandla kesişmediği
+    için kimseye sayılmaz. Kapıda üst üste binen iki kişide öndekinin yüzü sadece öndekine sayılır; yana dönük
+    arkadakinin yüzü bulunamadıysa onun bandı uygulanmaya devam eder.
+    """
+    sahipli: set[int] = set()
+    for yuz in yuzler:
+        cx, cy = yuz[0] + yuz[2] / 2, yuz[1] + yuz[3] / 2
+        adaylar = [
+            (abs(cx - (bx + bg / 2)) + abs(cy - (by + bh / 2)), i)
+            for i, (bx, by, bg, bh) in enumerate(bantlar)
+            if bx <= cx <= bx + bg and _kesisim((bx, by, bg, bh), yuz) > 0
+        ]
+        if adaylar:
+            sahipli.add(min(adaylar)[1])
+    return sahipli
+
+
 def bas_bolgelerini_bulaniklastir(kare: np.ndarray, kisi_kutulari) -> np.ndarray:
     """Her kişi kutusunun (x1, y1, x2, y2) üst %25'ini (en az 40 px) aynı yöntemle bulanıklaştırır.
 
     Yüz katmanının kaçırdığı yan dönük ve uzak yüzler için emniyet. Genişliğin tamamı alınır. Kare yerinde değişir.
-    - Kişinin yüzü bu karede yüz katmanınca zaten bulanıklaştırıldıysa (yüz bölgesi kişinin baş bandına denk
-      geliyor ve merkezi kişinin genişliği içinde) bant uygulanmaz: kameraya yakın kişide kutu omuzları da
-      kapsadığı için bant yüzden çok daha geniş olur ("gereğinden fazla sansür").
+    - Kişinin KENDİ yüzü bu karede yüz katmanınca zaten bulanıklaştırıldıysa bant uygulanmaz: kameraya yakın
+      kişide kutu omuzları da kapsadığı için bant yüzden çok daha geniş olur ("gereğinden fazla sansür").
+      Her yüz en fazla bir kişiye sayılır (_yuzu_bulunan_kisiler); üst üste binen iki kişide öndekinin yüzü
+      arkadakinin bandını iptal etmez.
     - Bant, başka bir yüz bölgesiyle kesişirse ikisi tek bölge olarak bir kez anonimleştirilir (yamalı görüntü olmaz).
     """
     kare_y, kare_g = kare.shape[:2]
     yuzler = _bu_karenin_yuz_bolgeleri(kare)
-    bas_bolgeleri: list[Kutu] = []
+    bantlar: list[Kutu] = []
     for x1, y1, x2, y2 in kisi_kutulari:
         # Kırpmadan önce, kutunun gerçek boyuna göre. Kutu 40 px'ten kısaysa bile 40 px kapatılır (gizlilik lehine).
         bas_yuksekligi = max(BAS_MIN_YUKSEKLIK, (float(y2) - float(y1)) * BAS_ORANI)
         bas_alt = float(y1) + bas_yuksekligi
         x1, x2 = max(0, int(x1)), min(kare_g, int(round(float(x2))))
         y1, y2 = max(0, int(y1)), min(kare_y, int(round(bas_alt)))
-        if x2 <= x1 or y2 <= y1:
-            continue
-        bant = (x1, y1, x2 - x1, y2 - y1)
-        # Göğüste çıkan yanlış bir yüz tespiti bandı iptal etmesin: yüz bölgesi bandın kendisiyle kesişmeli.
-        if any(x1 <= yx + yg / 2 <= x2 and _kesisim(bant, (yx, yy, yg, yh)) > 0 for yx, yy, yg, yh in yuzler):
-            continue  # bu kişinin yüzü zaten sansürlü
-        bas_bolgeleri.append(bant)
+        if x2 > x1 and y2 > y1:
+            bantlar.append((x1, y1, x2 - x1, y2 - y1))
+    sansurlu = _yuzu_bulunan_kisiler(bantlar, yuzler)
+    bas_bolgeleri = [b for i, b in enumerate(bantlar) if i not in sansurlu]
     if not bas_bolgeleri:
         return kare
     adaylar = [(b, frozenset({"bas"})) for b in bas_bolgeleri]

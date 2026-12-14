@@ -358,6 +358,40 @@ def test_mediapipe_ile_ortusen_profil_kutusu_sansuru_buyutmez(monkeypatch):
     assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((450, 100, 60, 60), "profil")]
 
 
+# --- Kapıda üst üste binen iki kişi: öndekinin yüzü arkadakinin (yana dönük) bandını iptal etmemeli ---
+
+
+def test_ust_uste_iki_kiside_yana_donugun_basi_sansurlenir(monkeypatch):
+    # Öndeki kişinin yüzü bulundu; arkadaki yana dönük, yüz katmanı onu kaçırdı. Öndekinin yüz merkezi
+    # arkadakinin genişliği içinde ve bandıyla kesişiyor: eski kod bu yüzden arkadakinin bandını atlıyordu.
+    monkeypatch.setattr(g, "_bulucu", _SahteBulucu([[(320, 120, 80, 80)]]))
+    orj = _sahte_kare()
+    kare, _ = g.yuzleri_bulaniklastir(orj.copy())
+    yuz_sonrasi = kare.copy()
+    on, arka = (250, 100, 450, 460), (300, 50, 480, 400)  # arkadakinin bandı y 50..138
+    g.bas_bolgelerini_bulaniklastir(kare, [on, arka])
+    assert _degisen_maske(yuz_sonrasi, kare)[50:100, 300:480].all(), "arkadakinin başı sansürlenmeli"
+    assert not _degisen_maske(yuz_sonrasi, kare)[140:190, 250:300].any(), "öndekine geniş bant inmemeli"
+
+
+def test_her_yuz_tek_kisiye_sayilir():
+    on, arka = (250, 100, 200, 90), (300, 50, 180, 88)
+    assert g._yuzu_bulunan_kisiler([on, arka], [(304, 104, 112, 112)]) == {0}
+    assert g._yuzu_bulunan_kisiler([on, arka], []) == set()
+    # İki yüz bulunduysa ikisi de sansürlü sayılır
+    assert g._yuzu_bulunan_kisiler([on, arka], [(304, 104, 112, 112), (420, 55, 50, 60)]) == {0, 1}
+
+
+def test_mediapipe_yuzune_kenardan_degen_profil_kalir(monkeypatch):
+    # Yan yana duran iki kişi: profil kutusu MediaPipe yüzüne sadece kenardan değiyor, ayrı bir yüz.
+    b = _bulucu_kur("mediapipe")
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    monkeypatch.setattr(b, "_profil_bul", lambda gri: [(170, 90, 70, 80)])
+    sonuc = b.bul(np.zeros((360, 640, 3), np.uint8))
+    assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((170, 90, 70, 80), "profil")]
+    assert not g._ayni_yuz((170, 90, 70, 80), (100, 100, 80, 80))
+
+
 # --- #8: Haar yüklenemezse (OpenCV 5) çökme yok; hiç yüz dedektörü yoksa çalışma da yok ------
 
 
