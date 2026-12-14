@@ -86,7 +86,7 @@ def main():
     print(f"AYAZ taslak: http://127.0.0.1:{a.port}/ayaz_deprem_simulasyonu.html"  # NOSONAR python:S5332
           + (f"  (elle olay M{ELLE})" if ELLE else "  (Kandilli izleniyor)"))
     try:
-        sunucu.serve_forever()
+        sunucu.serve_forever()  # NOSONAR python:S5332 - sadece 127.0.0.1, dışarıya kapalı
     except KeyboardInterrupt:
         pass
 
