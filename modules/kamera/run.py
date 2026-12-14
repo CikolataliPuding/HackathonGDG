@@ -10,13 +10,16 @@ Gizlilik (CLAUDE.md 5.1):
 - Gizlilik modülü yüklenemezse program durur; ham görüntüye düşen yol yoktur.
 
 Çıktı: data/shared/merkez_doluluk.json, YAZMA_ARALIGI_SN saniyede bir ve çıkışta (atomik, yaz_json).
-Webcam tek bir merkezi temsil eder (varsayılan M01). Diğer merkezler data/mock/'tan "sahte" olarak
-eklenir. Her satır kendi "sentetik" alanını taşır; meta.sentetik_merkezler / meta.gercek_merkezler hangisinin
-ne olduğunu söyler. Demo ekranı sadece cihazın kendi paketini (webcam satırı) gösterir, sentetikleri notla adlandırır.
+Webcam tek bir merkezi temsil eder (#9). Hangisi olduğu sırayla: --merkez; yoksa merkezler.json'da (Rol 3,
+data/shared/ yoksa data/mock/) "kamera": true işaretli merkez; o da yoksa M01. Böylece toplanma OSM'den
+kimlikleri yeniden dağıtsa bile kameranın saydığı kişiler aynı binaya yazılır.
+Diğer merkezler data/mock/'tan "sahte" olarak eklenir. Her satır kendi "sentetik" alanını taşır;
+meta.sentetik_merkezler / meta.gercek_merkezler hangisinin ne olduğunu söyler. Demo ekranı sadece cihazın
+kendi paketini (webcam satırı) gösterir, sentetikleri notla adlandırır.
 
 Çalıştırma:
     python -m modules.kamera.run
-    python -m modules.kamera.run --merkez M01 --cizgi yatay --kamera 1 --sadece-kamera
+    python -m modules.kamera.run --merkez M03 --cizgi yatay --kamera 1 --sadece-kamera
 Tuşlar: q çıkış, k kişi kutularını aç/kapat.
 """
 from __future__ import annotations
@@ -26,9 +29,13 @@ import json
 import sys
 import time
 
-from modules.ortak.io import MOCK_DIR, simdi_iso, yaz_json
+from modules.ortak.io import MOCK_DIR, oku_json, simdi_iso, yaz_json
 
 DOSYA_ADI = "merkez_doluluk.json"
+MERKEZLER_DOSYASI = "merkezler.json"
+# merkezler.json'da "kamera": true işaretli merkez yoksa. Rol 3'ün sabitler.KAMERA_MERKEZ_ID varsayılanıyla aynı;
+# modüller birbirini import etmez (CLAUDE.md 4), kimlik JSON üzerinden gelir.
+VARSAYILAN_MERKEZ = "M01"
 YAZMA_ARALIGI_SN = 3
 PENCERE_ADI = "AYAZ - isinma merkezi kapisi (q: cikis)"
 
@@ -53,6 +60,37 @@ def kare_isle(kare, sayac, bulaniklastir, bas_bulaniklastir) -> tuple[object, di
     if kutular:
         kare = bas_bulaniklastir(kare, kutular)  # 3) baş bölgesi: ekrana gitmeden önceki son işlem
     return kare, sonuc
+
+
+def kamera_merkezi(elle: str | None = None) -> tuple[str, str]:
+    """(merkez_id, nereden geldiği). Öncelik: elle verilen (--merkez) > merkezler.json'da "kamera": true > M01.
+
+    Seçilen kimlik merkezler.json'da yoksa uyarır: sayım yazılır ama haritada hiçbir binanın üzerinde görünmez.
+    """
+    try:
+        veri, kaynak = oku_json(MERKEZLER_DOSYASI)
+        merkezler = [m for m in veri.get("merkezler", []) if isinstance(m, dict)]
+    except (OSError, json.JSONDecodeError, AttributeError) as hata:
+        print(f"[kamera] UYARI: {MERKEZLER_DOSYASI} okunamadı ({hata}); merkez kimliği doğrulanamıyor.")
+        merkezler, kaynak = [], None
+
+    if elle:
+        merkez_id, nereden = elle, "--merkez"
+    else:
+        isaretli = [m for m in merkezler if m.get("kamera") is True and m.get("merkez_id")]
+        if isaretli:
+            merkez_id, nereden = isaretli[0]["merkez_id"], f'{MERKEZLER_DOSYASI} ({kaynak}), "kamera": true'
+            if len(isaretli) > 1:
+                print(f"[kamera] UYARI: {len(isaretli)} merkez kamera işaretli; ilki ({merkez_id}) kullanılıyor.")
+        else:
+            merkez_id, nereden = VARSAYILAN_MERKEZ, f'varsayılan ({MERKEZLER_DOSYASI}\'da "kamera": true yok)'
+
+    eslesen = next((m for m in merkezler if m.get("merkez_id") == merkez_id), None)
+    if eslesen is not None:
+        nereden += f", {eslesen.get('ad', '?')}"
+    elif merkezler:
+        print(f"[kamera] UYARI: {merkez_id} {MERKEZLER_DOSYASI} ({kaynak}) içinde yok; sayım haritada görünmez.")
+    return merkez_id, nereden
 
 
 def diger_merkezler(merkez_id: str) -> list[dict]:
@@ -122,7 +160,11 @@ def sentetik_notu(veri: dict) -> str | None:
 
 def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="AYAZ kamera: KVKK uyumlu giriş/çıkış sayımı")
-    p.add_argument("--merkez", default="M01", help="webcam'in temsil ettiği merkez_id (varsayılan M01)")
+    p.add_argument(
+        "--merkez",
+        default=None,
+        help='webcam\'in temsil ettiği merkez_id (varsayılan: merkezler.json\'da "kamera": true olan, yoksa M01)',
+    )
     p.add_argument("--cizgi", choices=("dikey", "yatay"), default="dikey", help="sanal çizginin yönü")
     p.add_argument("--kamera", type=int, default=0, help="webcam indeksi (varsayılan 0)")
     p.add_argument("--sadece-kamera", action="store_true", help="diğer merkezleri sahte veriyle ekleme")
@@ -160,12 +202,14 @@ def main(argv: list[str] | None = None) -> None:
     from modules.kamera.sayim import Sayac
 
     cap = _kamera_ac(arg.kamera)
-    sayac = Sayac(merkez_id=arg.merkez, cizgi_yonu=arg.cizgi, yazma_araligi_sn=YAZMA_ARALIGI_SN)
-    digerleri = [] if arg.sadece_kamera else diger_merkezler(arg.merkez)
-    print(f"[kamera] {arg.merkez} sayılıyor, çizgi {arg.cizgi}; {DOSYA_ADI} {YAZMA_ARALIGI_SN} sn'de bir yazılır.")
+    merkez_id, nereden = kamera_merkezi(arg.merkez)
+    sayac = Sayac(merkez_id=merkez_id, cizgi_yonu=arg.cizgi, yazma_araligi_sn=YAZMA_ARALIGI_SN)
+    digerleri = [] if arg.sadece_kamera else diger_merkezler(merkez_id)
+    print(f"[kamera] {merkez_id} sayılıyor ({nereden})")
+    print(f"[kamera] Çizgi {arg.cizgi}; {DOSYA_ADI} {YAZMA_ARALIGI_SN} sn'de bir yazılır.")
 
     sonuc: dict = {}
-    veri = doluluk_verisi(arg.merkez, sonuc, digerleri, simdi_iso())
+    veri = doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso())
     yol = yaz_json(DOSYA_ADI, veri)
     son_yazma, kutulari_goster = time.monotonic(), True
     try:
@@ -178,7 +222,7 @@ def main(argv: list[str] | None = None) -> None:
             # --- Buradan sonrası ekrana ya da dışarıya gidiyor: kare artık iki katmanda da sansürlü. ---
 
             if time.monotonic() - son_yazma >= YAZMA_ARALIGI_SN:
-                veri = doluluk_verisi(arg.merkez, sonuc, digerleri, simdi_iso())
+                veri = doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso())
                 yaz_json(DOSYA_ADI, veri)
                 son_yazma = time.monotonic()
 
@@ -206,7 +250,7 @@ def main(argv: list[str] | None = None) -> None:
         cap.release()
         cv2.destroyAllWindows()
         if sonuc:  # son sayılar kaybolmasın
-            yaz_json(DOSYA_ADI, doluluk_verisi(arg.merkez, sonuc, digerleri, simdi_iso()))
+            yaz_json(DOSYA_ADI, doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso()))
         print(f"[kamera] Son durum yazıldı: {yol}")
 
 
