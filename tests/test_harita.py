@@ -83,14 +83,3 @@ def test_geojson_uret_ham_osm_cevabindan():
 def test_altlik_verisi_bulunur():
     assert altlik_verisi() is not None
 
-
-def test_altlik_internetsiz_cizilir():
-    folium = pytest.importorskip("folium")
-    from modules.ortak.harita import altlik_ekle
-
-    harita = folium.Map(location=[config.MERKEZ_LAT, config.MERKEZ_LON], zoom_start=15, tiles=None)
-    assert altlik_ekle(harita)
-    html = harita.get_root().render()
-    assert "tile.openstreetmap.org" not in html  # sokak haritası internetten çekilmiyor
-    assert "K\\u0131z\\u0131lay" in html or "Kızılay" in html  # folium Türkçe harfleri kaçışlı yazar
-    assert "OpenStreetMap" in html

@@ -40,7 +40,7 @@ def main() -> int:
             hatalar.append(f"{yol}: görüntü/video dosyası repoya girmez (sadece docs/ hariç)")
 
     for yol in dosyalar:
-        if yol.endswith(".py") and yol.startswith(("modules/", "app/")):
+        if yol.endswith(".py") and yol.startswith(("modules/", "taslak/")):
             for no, satir in enumerate((KOK / yol).read_text(encoding="utf-8").splitlines(), 1):
                 if DISKE_YAZMA.search(satir) and "noqa: gizlilik" not in satir:
                     hatalar.append(f"{yol}:{no}: kamera karesi diske yazılmaz ({satir.strip()})")

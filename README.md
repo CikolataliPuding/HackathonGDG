@@ -65,8 +65,6 @@ flowchart LR
 
 Kişi, sayaç, kamera ve saha verileri bu sayfada tohumlu simülasyondur. Uydu görüntüsü, arazi ve sokak adı fontları internetten gelir; internet yoksa sayfa OSM yol ve binalarıyla açılır.
 
-**Streamlit arayüzü.** `streamlit run app/streamlit_app.py` ile açılır. Bu arayüzde DEPREM anahtarı, harita, "Kim nerede?", "Denetim kaydı" ve "Kamera" panelleri ile 6 adımlı bir sunum modu var. Tamamen internetsiz çalışır: harita altlığı `data/mock/harita.geojson` dosyasından, Leaflet ise `app/static/` klasöründen yüklenir.
-
 ## Mimari
 
 Dört modül birbirinin fonksiyonunu çağırmaz; yalnızca `data/shared/` altındaki JSON dosyaları üzerinden konuşur. Bir dosya yoksa okuyan taraf `data/mock/`'taki sahte örneğe düşer. Bu sayede bir modül çökse bile demo açılır.
@@ -75,7 +73,7 @@ Dört modül birbirinin fonksiyonunu çağırmaz; yalnızca `data/shared/` altı
 |---|---|---|
 | `modules/kamera/` (Rol 1) | `data/raw/cache/bina_kamera.json` (kilitli alan, paylaşılmaz) | Apartman girişinde anonim giren-çıkan sayımı, sayım doğruluğu testi, kamera simülatörü |
 | `modules/sayac/` (Rol 2) | `binalar.json`, `denetim_kaydi.json`, `bina_durumu.json` | Doluluk modeli, kamera ile olasılıksal birleştirme, kilit, denetim kaydı, yıkık/sağlam bildirimi |
-| `app/` (Rol 2) | — | Streamlit arayüzü |
+| `taslak/` | — | 3B tek sayfa arayüz (MapLibre) ve canlı Kandilli için yerel sunucu (`sunucu.py`) |
 | `modules/simulasyon/` (Rol 4) | sadece `data/raw/sim/` | "Deprem simüle et" akışı ve sayaç simülatörü |
 | `modules/ortak/` (Rol 4) | — | Şemalar, atomik JSON yazma, harita altlığı |
 
@@ -111,7 +109,7 @@ sequenceDiagram
 | Kamera ile birleştirme | `pytest` (birleştirme testleri) | Uyumlu durumda aralık daralıyor, uyuşmazlıkta iki aralığın birleşimine dönüyor, küçük binada kamera sayısı yazılmıyor |
 | Kamera sayım doğruluğu | `python -m modules.kamera.run --dogruluk` | Ölçüm aracı hazır; sonuç kameraya, açıya ve ışığa bağlı. Simülatörün hata oranları varsayımdır |
 | Uçtan uca akış | `python -m modules.simulasyon.calistir --tohum 2026` | ~7 sn'de tamamlanıyor; aynı tohum aynı sonucu veriyor |
-| İnternetsiz demo | Yerel Leaflet, harita altlığı repoda | Tarayıcıda dışarıya istek yok |
+| İnternetsiz demo | MapLibre ve OSM bina/yol verisi sayfanın içinde | Uydu, arazi ve sokak adı fontları internetten gelir; internet yoksa sayfa OSM yol ve binalarıyla açılır |
 | Gerçek kurum verisi | Dağıtım şirketi sayaç verisi, AFAD entegrasyonu | **Yok.** Bu bir prototip |
 
 Model ayrıntıları ve sunumda söylenecek cümleler: [modules/sayac/SUNUM_NOTLARI.md](modules/sayac/SUNUM_NOTLARI.md). Veri kararı: [modules/sayac/VERI_KARARI.md](modules/sayac/VERI_KARARI.md).
@@ -132,10 +130,10 @@ pip install -r requirements.txt
 
 ```bash
 python -m modules.simulasyon.calistir --tohum 2026
-streamlit run app/streamlit_app.py
+python taslak/sunucu.py            # arayüz: http://127.0.0.1:8765
 ```
 
-Arayüzde DEPREM anahtarı afet ilanını sisteme verir ve kilidi açar. Bütün simülasyon çıktılarında `meta.sentetik = true` yazar ve arayüzde etiket görünür.
+`calistir` akışın Python tarafını (sayaç modeli, kamera ile birleştirme, kilit, denetim kaydı) `data/shared/` altına yazar. Arayüz kişi, sayaç, kamera ve saha verisini tarayıcıda aynı mantıkla tohumlu simüle eder ve "Deprem simüle et" düğmesiyle çalışır; `sunucu.py` ona canlı Kandilli verisini verir. Bütün simülasyon çıktılarında `meta.sentetik = true` yazar ve arayüzde etiket görünür.
 
 <details>
 <summary>Modülleri tek tek çalıştırmak</summary>
@@ -186,7 +184,6 @@ Bütün modüller aynı senaryoyu `config.py`'den okur.
 
 ```
 .
-├── app/                  Streamlit arayüzü, yerel Leaflet (app/static/)
 ├── modules/
 │   ├── ortak/            Şemalar, JSON okuma/yazma, harita altlığı
 │   ├── kamera/           Apartman kamerası: gizlilik, sayım, doğruluk testi, simülatör
@@ -196,9 +193,9 @@ Bütün modüller aynı senaryoyu `config.py`'den okur.
 │   ├── mock/             Sahte örnek JSON'lar ve harita altlığı (repoda)
 │   ├── shared/           Modül çıktıları (repoda değil)
 │   └── raw/              İndirilen veri, modeller, önbellek, kilitli alan (repoda değil)
-├── docs/                 Arayüz tasarım belgesi
+├── docs/                 README görselleri
 ├── scripts/              CI gizlilik kontrolü
-├── taslak/               İlk arayüz taslağı (tek HTML)
+├── taslak/               Arayüz: 3B tek sayfa (MapLibre), yerel sunucu, OSM verisi üretici
 ├── tests/                pytest
 ├── config.py             Senaryo sabitleri
 └── CLAUDE.md             Proje rehberi, veri sözleşmeleri, değişmez kurallar
@@ -206,7 +203,7 @@ Bütün modüller aynı senaryoyu `config.py`'den okur.
 
 | Katman | Teknoloji | Sorumluluk |
 |---|---|---|
-| Arayüz | Streamlit, streamlit-folium, Leaflet | Harita, paneller, afet ilanı, yıkık/sağlam bildirimi, sunum modu |
+| Arayüz | MapLibre GL JS, OpenStreetMap, Esri uydu görüntüsü | 3B harita, bina kartı, öncelik listesi, yıkık/sağlam bildirimi, denetim kaydı |
 | Model | scikit-learn, NumPy, pandas | Doluluk olasılığı, bina aralığı simülasyonu, kamera ile olasılıksal birleştirme |
 | Harita | OpenStreetMap | Bina şekilleri ve harita altlığı |
 | Kamera | OpenCV, MediaPipe, Ultralytics YOLO | Yüz bulanıklaştırma, kişi takibi, çizgi geçiş sayımı |
@@ -252,6 +249,6 @@ GDG Erzincan Akıllı Şehir Hackathonu, Aralık 2026. Ekip 4 kişiden oluşuyor
 - Schaffer M ve ark. (2025). AAU doluluk veri seti, Zenodo 10.5281/zenodo.15180141, CC BY 4.0.
 - Low Carbon London akıllı sayaç verisi, UK Power Networks, London Datastore, CC BY 4.0.
 - Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KRDAE), son depremler listesi.
-- Harita verisi © OpenStreetMap katkıcıları (ODbL). Uydu görüntüsü (yeni arayüz ve README görselleri): Esri World Imagery. Leaflet lisansı: [app/static/LEAFLET_LICENSE](app/static/LEAFLET_LICENSE).
+- Harita verisi © OpenStreetMap katkıcıları (ODbL). Uydu görüntüsü (yeni arayüz ve README görselleri): Esri World Imagery. MapLibre lisansı: [taslak/vendor/MAPLIBRE_LICENSE.txt](taslak/vendor/MAPLIBRE_LICENSE.txt).
 
 Tam kaynak listesi: [CLAUDE.md, Bölüm 11](CLAUDE.md#11-kaynaklar).
