@@ -33,3 +33,6 @@ venv/
 
 # Kaynak belgeler (lisanslı PDF'ler repoya girmez; yerel kopya)
 docs/Sphere-*.pdf
+
+# Streamlit gizli ayarları (demo hesap parolaları vb.) repoya girmez
+.streamlit/secrets.toml
