@@ -44,10 +44,19 @@ Seçim kodda otomatik: RF anlamlı biçimde iyi değilse daha basit model kalır
 3. Kilit açıkken her okuma kim / ne zaman / neden olarak kaydedilir; reddedilen okuma da kaydedilir.
    Süre dolunca paylaşılan bina dosyası kendiliğinden boşaltılır.
 4. Kayıttaki değişiklik fark edilir: her kayıt bir öncekinin özetini (sha256) taşır, son özet de
-   ayrı bir dosyada ("çapa") tutulur. Bir kaydı silmek ya da değiştirmek, zinciri baştan hesaplasa
-   bile çapayla uyuşmaz. **Sınır:** çapa şimdilik aynı bilgisayarda; tam koruma için son özet
-   ayrıca, örneğin ayrı bir sunucuda saklanmalı. Jüriye bundan fazlası söylenmez.
+   ayrı bir dosyada ("çapa") tutulur. Her yeni kayıttan önce ikisi karşılaştırılır; bir kayıt
+   silinmiş ya da değiştirilmişse önce kalıcı bir "kurcalama tespit" kaydı düşülür ve bu sonraki
+   yazmalarla kaybolmaz. **Sınır:** çapa şimdilik aynı bilgisayarda; iki dosyayı birden silen ya da
+   değiştiren biri bunu gizleyebilir. Tam koruma için son özet ayrıca, örneğin ayrı bir sunucuda
+   saklanmalı. Jüriye bundan fazlası söylenmez.
 5. En küçük birim bina. Daire ya da kişi düzeyinde hiçbir şey paylaşılmaz.
+
+## "Sayaç verisi gerçek zamanlı mı?" (jüri sorusu, #26)
+
+Hayır, ve arayüz bunu saklamıyor: her binanın yanında "40 dk önceki veri" yazar. Akıllı sayaçlar
+veriyi gecikmeyle iletir; 60 dakikadan eski veriye dayanan binalar turuncu kenarlıkla ayrı
+işaretlenir (sentetik veride 36 binanın 6'sı). Model deprem gecesini sadece o ana kadar gelmiş
+veriyle tahmin eder. Bu verinin yaşıdır, hayatta kalma süresi değildir.
 
 ## "Veri yoksa gri"
 

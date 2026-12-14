@@ -15,7 +15,9 @@
       "kisi_min": 17,
       "kisi_max": 36,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 10,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B002",
@@ -26,7 +28,9 @@
       "kisi_min": 6,
       "kisi_max": 11,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 17,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B003",
@@ -37,7 +41,9 @@
       "kisi_min": 4,
       "kisi_max": 7,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 96,
+      "veri_durumu": "eski"
     },
     {
       "bina_id": "B004",
@@ -48,7 +54,9 @@
       "kisi_min": 24,
       "kisi_max": 42,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 31,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B005",
@@ -59,7 +67,9 @@
       "kisi_min": 6,
       "kisi_max": 9,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 38,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B006",
@@ -70,7 +80,9 @@
       "kisi_min": 10,
       "kisi_max": 16,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 45,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B007",
@@ -81,7 +93,9 @@
       "kisi_min": 11,
       "kisi_max": 21,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 16,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B008",
@@ -92,7 +106,9 @@
       "kisi_min": 10,
       "kisi_max": 19,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 173,
+      "veri_durumu": "eski"
     },
     {
       "bina_id": "B009",
@@ -103,7 +119,9 @@
       "kisi_min": 11,
       "kisi_max": 20,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 30,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B010",
@@ -114,7 +132,9 @@
       "kisi_min": 14,
       "kisi_max": 24,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 37,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B011",
@@ -125,7 +145,9 @@
       "kisi_min": 15,
       "kisi_max": 25,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 44,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B012",
@@ -136,7 +158,9 @@
       "kisi_min": 12,
       "kisi_max": 21,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 15,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B013",
@@ -147,7 +171,9 @@
       "kisi_min": 18,
       "kisi_max": 28,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 22,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B014",
@@ -158,7 +184,9 @@
       "kisi_min": 24,
       "kisi_max": 38,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 152,
+      "veri_durumu": "eski"
     },
     {
       "bina_id": "B015",
@@ -169,7 +197,9 @@
       "kisi_min": 4,
       "kisi_max": 7,
       "guven": 0.8,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 36,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B016",
@@ -180,7 +210,9 @@
       "kisi_min": 10,
       "kisi_max": 16,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 43,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B017",
@@ -191,7 +223,9 @@
       "kisi_min": 13,
       "kisi_max": 26,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 14,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B018",
@@ -202,7 +236,9 @@
       "kisi_min": 9,
       "kisi_max": 15,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 21,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B019",
@@ -213,7 +249,9 @@
       "kisi_min": 15,
       "kisi_max": 26,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 28,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B020",
@@ -224,7 +262,9 @@
       "kisi_min": 6,
       "kisi_max": 11,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 35,
+      "veri_durumu": "guncel"
     },
     {
       "bina_id": "B021",
@@ -235,7 +275,9 @@
       "kisi_min": 21,
       "kisi_max": 34,
       "guven": 0.8,
-      "hasar_olasiligi": 0.21
+      "hasar_olasiligi": 0.21,
+      "veri_yasi_dk": 42,
+      "veri_durumu": "guncel"
     }
   ],
   "verisiz_binalar": [
@@ -246,7 +288,8 @@
       "mahalle": "Kızılay",
       "daire_sayisi": 12,
       "hasar_olasiligi": 0.35,
-      "neden": "sayac_verisi_yok"
+      "neden": "sayac_verisi_yok",
+      "veri_durumu": "yok"
     },
     {
       "bina_id": "B902",
@@ -255,7 +298,8 @@
       "mahalle": "Atatürk",
       "daire_sayisi": 6,
       "hasar_olasiligi": 0.35,
-      "neden": "sayac_arizali"
+      "neden": "sayac_arizali",
+      "veri_durumu": "yok"
     },
     {
       "bina_id": "B903",
@@ -264,7 +308,8 @@
       "mahalle": "Karaağaç",
       "daire_sayisi": 10,
       "hasar_olasiligi": 0.35,
-      "neden": "sayac_verisi_yok"
+      "neden": "sayac_verisi_yok",
+      "veri_durumu": "yok"
     },
     {
       "bina_id": "B904",
@@ -273,7 +318,8 @@
       "mahalle": "Cumhuriyet",
       "daire_sayisi": 4,
       "hasar_olasiligi": 0.21,
-      "neden": "abonelik_yok"
+      "neden": "abonelik_yok",
+      "veri_durumu": "yok"
     }
   ]
 }

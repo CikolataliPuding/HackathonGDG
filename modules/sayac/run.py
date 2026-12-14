@@ -8,6 +8,8 @@
         [--gerekce "Afet ilanı"]                 # boşaltan izleyici arka planda başlar (#10);
         [--izleyicisiz]                          # günlüğü: data/raw/cache/sayac_izleyici.log
     python -m modules.sayac.run --kapat          # kilidi elle kapat, binaları boşalt
+    python -m modules.sayac.run --sifirla        # demo öncesi temiz başlangıç: denetim kaydı ve
+                                                 # çapasını BİRLİKTE data/raw/arsiv/'e taşır (#30)
     python -m modules.sayac.run --izle           # kilit süresi dolunca binaları otomatik boşalt
 
 Yazar: data/shared/binalar.json, data/shared/denetim_kaydi.json (kilit.py üzerinden, sadece ekleme)
@@ -115,6 +117,15 @@ def izle() -> None:
 IZLEYICI_GUNLUGU = CACHE_DIR / "sayac_izleyici.log"
 
 
+def denetim_durumunu_yaz() -> None:
+    r = kilit.dogrulama_raporu()
+    print(f"[sayac] denetim kaydı {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'} "
+          f"(zincir {'sağlam' if r['zincir'] else 'kırık'}, çapa {r['capa']}, {r['kayit_sayisi']} kayıt)")
+    if r["kurcalama"]:
+        print(f"[sayac] UYARI: denetim kaydında {r['kurcalama']} kez kurcalama tespit edildi "
+              "(ayrıntı: denetim kaydındaki 'kurcalama_tespit' kayıtları)")
+
+
 def arka_planda_izle() -> int | None:
     """Kilit süresini izleyen ayrı bir süreç başlatır ve beklemeden döner.
 
@@ -146,6 +157,8 @@ def main() -> None:
     g.add_argument("--afet", action="store_true", help="afet ilan et (kilidi aç) ve yayınla")
     g.add_argument("--kapat", action="store_true", help="kilidi elle kapat ve binaları boşalt")
     g.add_argument("--izle", action="store_true", help="kilit süresi dolunca binaları boşalt")
+    g.add_argument("--sifirla", action="store_true",
+                   help="denetim kaydı ve çapasını birlikte arşive taşı (demo öncesi temiz başlangıç)")
     p.add_argument("--izleyicisiz", action="store_true", help="--afet sonrası arka plan izleyicisini başlatma")
     p.add_argument("--beklemeden", action="store_true", help=argparse.SUPPRESS)  # eski ad; artık varsayılan
     p.add_argument("--yayinlamadan", action="store_true", help=argparse.SUPPRESS)  # izleyici: model yeniden çalışmasın
@@ -153,6 +166,11 @@ def main() -> None:
     p.add_argument("--gerekce", default="Afet ilanı")
     a = p.parse_args()
 
+    if a.sifirla:
+        if kilit.acik_mi():
+            raise SystemExit("[sayac] kilit açıkken sıfırlanmaz; önce --kapat")
+        for yol in kilit.sifirla():
+            print(f"[sayac] arşive taşındı: {yol}")
     if a.afet:
         d = kilit.afet_ilan_et(a.kim, a.gerekce)
         print(f"[sayac] kilit açıldı, {d['bitis']} tarihinde kendiliğinden kapanacak")
@@ -160,9 +178,7 @@ def main() -> None:
         kilit.kilidi_kapat(a.kim, a.gerekce)
     if not a.yayinlamadan:
         yayinla()
-        r = kilit.dogrulama_raporu()
-        print(f"[sayac] denetim kaydı {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'} "
-              f"(zincir {'sağlam' if r['zincir'] else 'kırık'}, çapa {r['capa']}, {r['kayit_sayisi']} kayıt)")
+        denetim_durumunu_yaz()
     if a.izle:
         izle()                                   # ön planda bekler
     elif a.afet and not a.izleyicisiz:

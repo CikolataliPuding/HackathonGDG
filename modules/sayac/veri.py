@@ -5,13 +5,17 @@ etiketi yok, ECO erişilemiyor; bu yüzden etiketli sentetik veri üretiyoruz
 (çıktıda her zaman meta.sentetik = true).
 
 Üretilen tablolar (data/raw/sentetik/ altında, repoya GİRMEZ):
-- binalar.csv : bina_id, mahalle, lat, lon, daire_sayisi, veri_eksik_neden
+- binalar.csv : bina_id, mahalle, lat, lon, daire_sayisi, veri_eksik_neden, son_okuma_zamani
 - haneler.csv : hane_id, bina_id, profil, hane_buyuklugu, depremde_tatilde
 - tuketim.csv : hane_id, zaman, tuketim_kwh, dolu   (saatlik, NaN = sayaç verisi yok)
 
 Hane düzeyindeki tablolar SADECE model eğitimi ve doğrulaması içindir. Paylaşılan
 çıktıya (data/shared/) hane/daire düzeyinde hiçbir şey girmez; orada en küçük
 birim binadır (CLAUDE.md 5.1.3).
+
+`son_okuma_zamani` sayaç sisteminin bilgisidir (sayaçtan son verinin ne zaman geldiği, #26);
+model bunu girdi olarak kullanır: deprem gecesi tahmini sadece o ana kadar gelmiş veriyle yapılır.
+Gecikmeli binalarda tuketim.csv yine tam tutulur (yer gerçeği); gelmemiş saatleri model maskeler.
 
 `veri_eksik_neden` ve `dolu` / `hane_buyuklugu` / `profil` sütunları "yer gerçeği"dir:
 model bunları girdi olarak KULLANMAZ, sadece etiket ve değerlendirme için okur.
@@ -54,6 +58,11 @@ PROFILLER = {
 # Hane büyüklüğü dağılımı (kaba varsayım, ortalama ~3 kişi)
 HANE_BUYUKLUGU = {1: 0.17, 2: 0.24, 3: 0.22, 4: 0.21, 5: 0.11, 6: 0.05}
 
+# Sayaç okuma gecikmesi (#26): sayacın son verisi deprem anından kaç dakika önce gelmiş
+OKUMA_GECIKMESI_GUNCEL_DK = (5, 45)
+OKUMA_GECIKMESI_ESKI_DK = (90, 240)
+ESKI_BINA_ORANI = 0.15
+
 TATIL_DEPREMDE_ORANI = 0.08          # deprem gecesi tatilde olan hane oranı
 TATIL_GECMISTE_ORANI = 0.15          # geçmiş haftalarda tatile çıkmış hane oranı
 MISAFIRLIK_OLASILIGI = 0.03          # herhangi bir gece başka yerde kalma olasılığı
@@ -88,7 +97,24 @@ def _binalari_uret(rng: np.random.Generator) -> pd.DataFrame:
     binalar["veri_eksik_neden"] = None
     for i, idx in enumerate(secilen):
         binalar.loc[idx, "veri_eksik_neden"] = VERISIZ_NEDENLER[i % len(VERISIZ_NEDENLER)]
+    binalar["son_okuma_zamani"] = _son_okuma_zamanlari(binalar)
     return binalar
+
+
+def _son_okuma_zamanlari(binalar: pd.DataFrame) -> list[str | None]:
+    """Verili binalara son okuma zamanı; bir kısmı gecikmeli ("eski"). Verisizlere None.
+
+    Ayrı bir rastgele üreteç kullanılır: tüketim verisi ve model sonuçları bundan etkilenmez.
+    """
+    rng = np.random.default_rng(TOHUM + 1)
+    deprem = pd.Timestamp(config.DEPREM_ZAMANI)
+    zamanlar = []
+    for neden in binalar["veri_eksik_neden"]:
+        eski = rng.random() < ESKI_BINA_ORANI
+        aralik = OKUMA_GECIKMESI_ESKI_DK if eski else OKUMA_GECIKMESI_GUNCEL_DK
+        gecikme = int(rng.integers(aralik[0], aralik[1] + 1))
+        zamanlar.append(None if neden else (deprem - pd.Timedelta(minutes=gecikme)).isoformat())
+    return zamanlar
 
 
 def _hane_doluluk(profil: str, zamanlar: pd.DatetimeIndex, rng: np.random.Generator,
@@ -214,7 +240,8 @@ def _parmak_izi() -> str:
     girdi = {
         "ayarlar": [TOHUM, GUN_SAYISI, BINA_SAYISI_MAHALLE, DAIRE_SAYISI, VERISIZ_BINA_ORANI,
                     PROFILLER, HANE_BUYUKLUGU, TATIL_DEPREMDE_ORANI, TATIL_GECMISTE_ORANI,
-                    MISAFIRLIK_OLASILIGI, GECE_VARDIYASI_OLASILIGI, config.DEPREM_ZAMANI],
+                    MISAFIRLIK_OLASILIGI, GECE_VARDIYASI_OLASILIGI, config.DEPREM_ZAMANI,
+                    OKUMA_GECIKMESI_GUNCEL_DK, OKUMA_GECIKMESI_ESKI_DK, ESKI_BINA_ORANI],
         "mahalleler": [[m["mahalle"], m.get("lat"), m.get("lon")] for m in mahalleler["mahalleler"]],
     }
     return hashlib.sha256(json.dumps(girdi, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -229,8 +256,8 @@ def yukle(yeniden: bool = False) -> dict[str, pd.DataFrame]:
     if not yeniden and gecerli and all((CIKTI_DIR / f"{a}.csv").exists() for a in adlar):
         t = {a: pd.read_csv(CIKTI_DIR / f"{a}.csv") for a in adlar}
         t["tuketim"]["zaman"] = pd.to_datetime(t["tuketim"]["zaman"])
-        t["binalar"]["veri_eksik_neden"] = t["binalar"]["veri_eksik_neden"].astype(object).where(
-            t["binalar"]["veri_eksik_neden"].notna(), None)
+        for sutun in ("veri_eksik_neden", "son_okuma_zamani"):
+            t["binalar"][sutun] = t["binalar"][sutun].astype(object).where(t["binalar"][sutun].notna(), None)
         return t
     print(f"[sayac] sentetik veri üretiliyor (tohum={TOHUM}, {GUN_SAYISI} gün)...")
     t = uret()
@@ -255,6 +282,9 @@ def ozet(t: dict[str, pd.DataFrame]) -> dict:
         "bina": len(b),
         "verisiz_bina": int(b["veri_eksik_neden"].notna().sum()),
         "verisiz_nedenler": sorted(b["veri_eksik_neden"].dropna().unique().tolist()),
+        "eski_veri_bina": int(sum(
+            (deprem - pd.Timestamp(z)).total_seconds() / 60 > config.VERI_ESKI_ESIK_DK
+            for z in b["son_okuma_zamani"] if z is not None)),
         "hane": len(t["haneler"]),
         "saatlik_satir": len(tk),
         "deprem_ani_bos_orani": round(1 - an["dolu"].mean(), 3),

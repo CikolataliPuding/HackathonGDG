@@ -16,6 +16,9 @@ Akış:
 6. Bina toplamı: daireler bağımsız Bernoulli(p_dolu) x hane büyüklüğü (dağılımdan),
    SIM_TEKRAR simülasyon -> config.GUVEN_DUZEYI aralığı -> kisi_min, kisi_max.
 7. Doğrulama: haneye göre ayrılmış test kümesinde doğruluk ve F1.
+8. Veri yaşı (#26): deprem gecesi tahmini sadece binanın son okumasına kadar gelmiş veriyle
+   yapılır (sonraki saatler "gelmemiş" sayılıp maskelenir). Binaya `veri_yasi_dk` ve
+   `veri_durumu` ("guncel" / "eski", eşik config.VERI_ESKI_ESIK_DK) yazılır.
 
 Eğitim örnekleri: geçmiş 3 haftadaki her gecenin 03:00'ü (hane x gece). Deprem gecesi
 eğitime girmez, sadece tahmin edilir.
@@ -46,6 +49,7 @@ BENZERLIK_GUN = 7              # normal desen için geriye bakılan gün sayıs�
 OZELLIK_PENCERE_SAAT = 24 * (BENZERLIK_GUN + 1)
 TEST_ORANI = 0.3
 SIM_TEKRAR = 2000
+MAKS_GECIKME_SAAT = 6          # bundan eski son okuma "gelmemiş" değil "eksik" sayılır (verisiz)
 TOHUM = 42
 
 OZELLIKLER = ["aksam_aktif", "son_aktivite_saat", "aktif_gun_3", "benzerlik"]
@@ -59,14 +63,21 @@ def _matrisler(t: dict[str, pd.DataFrame]) -> tuple[np.ndarray, np.ndarray, pd.I
     return K.to_numpy(float), L.to_numpy(float), K.index, pd.DatetimeIndex(K.columns)
 
 
-def ozellikler(K: np.ndarray, i: int) -> tuple[pd.DataFrame, np.ndarray]:
+def ozellikler(K: np.ndarray, i: int, son_gecerli: np.ndarray | None = None) -> tuple[pd.DataFrame, np.ndarray]:
     """Hedef saat indeksi i için hane başına özellikler ve 'eksik' maskesi.
 
     Sadece [i - pencere, i) aralığı kullanılır; i'nin kendisi (deprem anı) kullanılmaz.
+    son_gecerli verilirse (hane başına son gelen okumanın indeksi), sonraki saatler "henüz
+    gelmemiş" sayılır: aktivite yok kabul edilir, taban yüke katılmaz ve eksik sayılmaz.
     """
+    if son_gecerli is not None:
+        gelmemis = np.arange(K.shape[1])[None, :] > np.asarray(son_gecerli)[:, None]
+        eksik = (np.isnan(K) & ~gelmemis)[:, i - OZELLIK_PENCERE_SAAT:i].any(axis=1)
+        K = np.where(gelmemis, np.nan, K)
+    else:
+        eksik = np.isnan(K[:, i - OZELLIK_PENCERE_SAAT:i]).any(axis=1)
     gecmis = K[:, max(0, i - 24 * TABAN_PENCERE_GUN):i]
     pencere = K[:, i - OZELLIK_PENCERE_SAAT:i]
-    eksik = np.isnan(pencere).any(axis=1)
 
     with np.errstate(all="ignore"):
         taban = np.nanpercentile(np.where(np.isnan(gecmis).all(axis=1, keepdims=True), 0, gecmis),
@@ -175,13 +186,44 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None) -> dict:
 
     # --- Son model: bütün geçmiş gecelerle eğit, deprem gecesini tahmin et ---------
     model = _yeni_model(secilen).fit(ek[OZELLIKLER], ek["y"])
+    son_gecerli = _son_gecerli_indeksler(t, haneler_idx, zamanlar, deprem_i)
+    X_g, eksik_g = ozellikler(K, deprem_i, son_gecerli)
     p_dolu = pd.Series(np.nan, index=haneler_idx)
-    p_dolu[~eksik_d] = model.predict_proba(X_d[~eksik_d])[:, 1]
+    p_dolu[~eksik_g] = model.predict_proba(X_g[~eksik_g])[:, 1]
 
     hic_veri_yok = pd.Series(np.isnan(K).all(axis=1), index=haneler_idx)
     binalar, verisiz = _bina_toplami(t, p_dolu, hic_veri_yok)
     metrikler["aralik_kapsama"] = _kapsama(t, binalar, L[:, deprem_i], haneler_idx)
     return {"binalar": binalar, "verisiz_binalar": verisiz, "metrikler": metrikler}
+
+
+def _son_gecerli_indeksler(t, haneler_idx: pd.Index, zamanlar: pd.DatetimeIndex, deprem_i: int) -> np.ndarray:
+    """Hane başına, binasının son okuma zamanına kadar gelen son saatin indeksi.
+
+    Son okuma bilinmiyorsa ya da MAKS_GECIKME_SAAT'ten eskiyse maskeleme yapılmaz; o zaman
+    gerçekten eksik olan veri hanenin (ve binanın) verisiz sayılmasına yol açar.
+    """
+    son_okuma = t["binalar"].set_index("bina_id")["son_okuma_zamani"]
+    bina = t["haneler"].set_index("hane_id").loc[haneler_idx, "bina_id"]
+    deprem = zamanlar[deprem_i]
+    sonuc = np.full(len(haneler_idx), deprem_i)
+    for n, b in enumerate(bina):
+        z = son_okuma.get(b)
+        if z is None or pd.isna(z):
+            continue
+        z = pd.Timestamp(z)
+        if deprem - z <= pd.Timedelta(hours=MAKS_GECIKME_SAAT):
+            sonuc[n] = int(zamanlar.searchsorted(z, side="right")) - 1
+    return sonuc
+
+
+def _veri_yasi(son_okuma) -> dict:
+    """#26: verinin yaşı (dakika) ve durumu. Süre tahmini değildir."""
+    if son_okuma is None or pd.isna(son_okuma):
+        return {}
+    dk = int(round((pd.Timestamp(config.DEPREM_ZAMANI) - pd.Timestamp(son_okuma)).total_seconds() / 60))
+    dk = max(dk, 0)
+    return {"veri_yasi_dk": dk, "veri_durumu": "eski" if dk > config.VERI_ESKI_ESIK_DK else "guncel"}
 
 
 def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -203,7 +245,8 @@ def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.Dat
         temel = {"bina_id": b.bina_id, "lat": b.lat, "lon": b.lon, "mahalle": b.mahalle,
                  "daire_sayisi": int(b.daire_sayisi)}
         if np.isnan(p).any():
-            verisiz.append({**temel, "neden": _neden(b, bool(hic_veri_yok[bina_haneleri].all()))})
+            verisiz.append({**temel, "neden": _neden(b, bool(hic_veri_yok[bina_haneleri].all())),
+                            "veri_durumu": "yok"})
             continue
         dolu = rng.random((SIM_TEKRAR, len(p))) < p
         kisi = rng.choice(boyutlar, p=olasiliklar, size=(SIM_TEKRAR, len(p)))
@@ -211,7 +254,8 @@ def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.Dat
         tahminli.append({**temel,
                          "kisi_min": int(np.floor(np.quantile(toplam, alt_q))),
                          "kisi_max": int(np.ceil(np.quantile(toplam, 1 - alt_q))),
-                         "guven": config.GUVEN_DUZEYI})
+                         "guven": config.GUVEN_DUZEYI,
+                         **_veri_yasi(getattr(b, "son_okuma_zamani", None))})
     return pd.DataFrame(tahminli), pd.DataFrame(verisiz)
 
 
