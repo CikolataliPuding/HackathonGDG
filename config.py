@@ -86,6 +86,11 @@ KAMERA_BIRIKME_K = 0.02          # VARSAYIM: sıfırlamadan beri her geçiş ba�
 KAYNAK_TUTARSIZ_ESIGI = 0.01     # birleşimde etkin ağırlık bundan küçükse "tutarsiz"
 SIM_TOHUM = 2026                 # "Deprem simüle et" varsayılan tohumu (tekrarlanabilir)
 SIM_KAMERALI_BINA_ORANI = 0.6    # simülasyonda girişinde kamera olan bina oranı
+# VARSAYIM (#61): kamera simülatörünün gürültüsü. Tek kişilik webcam denemesine dayanır, ölçülmüş oran değil;
+# #51'deki kontrollü denemeyle (en az 30 giriş, 30 çıkış) güncellenmeli. Duyarlılık: gerçek geçişin sayılma
+# olasılığı (1 - kaçırılan). Kesinlik: sayımların gerçek olan payı (1 - çift/fazladan sayılan).
+SIM_KAMERA_DUYARLILIK = 0.95
+SIM_KAMERA_KESINLIK = 0.97
 
 IHTIYAC_KAYNAK = ("Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286 (soğuk iklim), "
                   "battaniye s.291; soba ve ilave battaniye ekip varsayımı")
