@@ -265,14 +265,16 @@ class Sayac:
 
 
 def _gizlilik_fonksiyonlari():
-    """(bulaniklastir, bas_bolgelerini_bulaniklastir); gizlilik.py yoksa kareyi aynen döndüren yedekler."""
+    """(bulaniklastir, bas_bolgelerini_bulaniklastir).
+
+    Gizlilik modülü yüklenemezse program durur (CLAUDE.md 5.1.1): bulanıklaştırma yoksa
+    ham görüntü hiçbir koşulda ekrana gelmez. Kareyi aynen döndüren bir yedek bilerek yok.
+    """
     try:
         from modules.kamera.gizlilik import bas_bolgelerini_bulaniklastir, bulaniklastir
-
-        return bulaniklastir, bas_bolgelerini_bulaniklastir
-    except Exception as hata:  # dosya yok ya da bağımlılığı kurulamadı
-        print(f"[sayim] UYARI: gizlilik.py kullanılamıyor ({hata}); kare olduğu gibi kullanılıyor.")
-        return (lambda kare: kare), (lambda kare, kutular: kare)
+    except Exception as hata:  # dosya yok, sözdizimi hatası ya da bağımlılığı kurulamadı
+        raise SystemExit(f"Gizlilik modülü yüklenemedi, ham görüntü gösterilmez: {hata}") from hata
+    return bulaniklastir, bas_bolgelerini_bulaniklastir
 
 
 if __name__ == "__main__":

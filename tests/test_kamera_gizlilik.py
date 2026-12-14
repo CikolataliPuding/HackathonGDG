@@ -240,3 +240,25 @@ def test_demo_pillow_yoksa_ascii_ile_cizer(monkeypatch):
     monkeypatch.setattr(g, "_panel_onbellek", {})
     gorunum = g.demo_ciz(_duz_kare(), 180, 5, 7, 2, _JSON)
     assert len(np.unique(gorunum[: g.DEMO_SAYAC_SERIDI, :640].reshape(-1, 3), axis=0)) > 3
+
+
+# --- Gizlilik modülü yüklenemezse ham görüntüye düşülmez (PR #3 incelemesi) ----------------
+
+
+def test_gizlilik_yuklenemezse_sayim_durur(monkeypatch):
+    import sys
+
+    from modules.kamera import sayim
+
+    monkeypatch.setitem(sys.modules, "modules.kamera.gizlilik", None)  # import'u boz
+    with pytest.raises(SystemExit) as hata:
+        sayim._gizlilik_fonksiyonlari()
+    assert "ham görüntü gösterilmez" in str(hata.value)
+
+
+def test_gizlilik_yuklenince_gercek_fonksiyonlar_doner():
+    from modules.kamera import sayim
+
+    bulaniklastir, bas_bulaniklastir = sayim._gizlilik_fonksiyonlari()
+    assert bulaniklastir is g.bulaniklastir
+    assert bas_bulaniklastir is g.bas_bolgelerini_bulaniklastir

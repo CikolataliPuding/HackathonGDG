@@ -23,7 +23,7 @@ HEDEF_GENISLIK = 640
 
 KOK = Path(__file__).resolve().parents[2]
 MODEL_YOLU = KOK / "data" / "raw" / "models" / "blaze_face_short_range.tflite"
-MP_MIN_GUVEN = 0.5
+MP_MIN_GUVEN = 0.3  # düşük tutuldu: gizlilikte bir yüzü kaçırmak, fazladan bulanıklaştırmaktan kötü
 
 HAAR_OLCEK = 1.1  # detectMultiScale scaleFactor
 HAAR_KOMSU = 5  # minNeighbors; düşürmek daha çok yakalar ama yanlış alarm artar
