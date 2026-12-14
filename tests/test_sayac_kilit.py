@@ -23,6 +23,8 @@ def gecici_depo(tmp_path, monkeypatch):
     monkeypatch.setattr(kilit, "KILIT_DOSYASI", tmp_path / "kilit.json")
     monkeypatch.setattr(kilit, "TAHMIN_DOSYASI", tmp_path / "tahmin.json")
     monkeypatch.setattr(kilit, "DENETIM_KLASORU", tmp_path)
+    monkeypatch.setattr(kilit, "BINALAR_KLASORU", tmp_path)
+    monkeypatch.setattr(kilit, "CAPA_DOSYASI", tmp_path / "capa.json")
     kilit.tahminleri_sakla([BINA], [VERISIZ])
     return tmp_path
 
@@ -95,3 +97,82 @@ def test_kim_ve_gerekce_zorunlu():
 
 def test_kayitlarda_silme_fonksiyonu_yok():
     assert not [a for a in dir(kilit) if any(s in a.lower() for s in ("sil", "temizle", "delete", "remove"))]
+
+
+def _yayinlanmis_dosya(tmp_path):
+    """Kilit açıkken run'ın yazdığı gibi dolu bir binalar.json."""
+    dolu = {"meta": {"uretici": "rol2", "zaman": "2026-12-14T03:06:00", "sentetik": True,
+                     "afet_ilani": True, "kilit_bitis": "2026-12-14T05:05:00"},
+            "binalar": [BINA], "verisiz_binalar": [VERISIZ]}
+    (tmp_path / kilit.BINALAR_ADI).write_text(json.dumps(dolu), encoding="utf-8")
+
+
+def _binalar(tmp_path):
+    return json.loads((tmp_path / kilit.BINALAR_ADI).read_text(encoding="utf-8"))
+
+
+def test_sure_dolunca_binalar_json_kendiliginden_bosalir(gecici_depo):
+    # #10: hiçbir komut çalıştırılmadan, sadece arayüzün acik_mi() yoklamasıyla
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    _yayinlanmis_dosya(gecici_depo)
+    assert kilit.acik_mi(simdi=T0 + timedelta(minutes=config.KILIT_SURESI_DK - 1))
+    assert _binalar(gecici_depo)["binalar"] == [BINA]          # süre dolmadan dokunulmaz
+
+    assert not kilit.acik_mi(simdi=T0 + timedelta(minutes=config.KILIT_SURESI_DK, seconds=1))
+    d = _binalar(gecici_depo)
+    assert d["binalar"] == [] and d["verisiz_binalar"] == [] and d["meta"]["afet_ilani"] is False
+    dogrula(kilit.BINALAR_ADI, d)
+
+
+def test_elle_kapatinca_binalar_json_bosalir(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    _yayinlanmis_dosya(gecici_depo)
+    kilit.kilidi_kapat("AFAD", "Demo bitti", simdi=T0 + timedelta(minutes=5))
+    assert _binalar(gecici_depo)["binalar"] == []
+
+
+def test_afet_izleyicisi_sure_dolunca_bosaltir(gecici_depo, monkeypatch):
+    # run --afet'in açık kalan izleyicisi: süre dolmuşsa döngüden çıkıp dosyayı boşaltmış olmalı
+    from modules.sayac import run
+
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=datetime.now() - timedelta(minutes=config.KILIT_SURESI_DK + 1))
+    _yayinlanmis_dosya(gecici_depo)
+    yayinlar = []
+    monkeypatch.setattr(run, "yayinla", lambda: yayinlar.append(1))
+    monkeypatch.setattr(run.time, "sleep", lambda _: pytest.fail("süre dolmuşken beklememeli"))
+    run.izle()
+    assert _binalar(gecici_depo)["binalar"] == [] and yayinlar == [1]
+
+
+def _yeniden_zincirle(kayitlar):
+    onceki = kilit._BASLANGIC_OZETI
+    for k in kayitlar:
+        k["ozet"] = kilit._ozet(onceki, k)
+        onceki = k["ozet"]
+    return kayitlar
+
+
+def test_zinciri_bastan_hesaplayan_silme_capayla_yakalanir(gecici_depo):
+    # #11: Ayaz'ın senaryosu — kaydı sil, özetleri baştan hesapla
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma 2", simdi=T0)
+    yol = gecici_depo / kilit.DENETIM_ADI
+    d = json.loads(yol.read_text(encoding="utf-8"))
+    del d["kayitlar"][1]
+    d["kayitlar"] = _yeniden_zincirle(d["kayitlar"])
+    yol.write_text(json.dumps(d), encoding="utf-8")
+    r = kilit.dogrulama_raporu()
+    assert r["zincir"] is True and r["capa"] == "uyumsuz"
+    assert not kilit.kaydi_dogrula()
+
+
+def test_capayi_silmek_kurcalamayi_gizlemez(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.CAPA_DOSYASI.unlink()
+    assert kilit.dogrulama_raporu()["capa"] == "yok"
+    assert not kilit.kaydi_dogrula()
+
+
+def test_bos_kayit_gecerli(gecici_depo):
+    assert kilit.kaydi_dogrula()

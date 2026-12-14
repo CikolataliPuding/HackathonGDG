@@ -3,8 +3,10 @@
 Çalıştırma:
     python -m modules.sayac.run                  # kilidin şu anki durumuna göre yayınla
                                                  # (kapalıysa binalar boş: gizlilik varsayılanı)
-    python -m modules.sayac.run --afet           # afet ilanı: kilidi aç + bina aralıklarını yayınla
-        [--kim "AFAD-Koordinasyon"] [--gerekce "Afet ilanı"]
+    python -m modules.sayac.run --afet           # afet ilanı: kilidi aç + bina aralıklarını yayınla,
+        [--kim "AFAD-Koordinasyon"]              # sonra AÇIK KALIP kilidi izler; süre dolunca
+        [--gerekce "Afet ilanı"]                 # binalar.json'ı kendisi boşaltır (#10)
+        [--beklemeden]                           # izlemeden hemen çık (arayüz açıksa yine boşalır)
     python -m modules.sayac.run --kapat          # kilidi elle kapat, binaları boşalt
     python -m modules.sayac.run --izle           # kilit süresi dolunca binaları otomatik boşalt
 
@@ -89,11 +91,23 @@ def yayinla() -> dict:
 
 
 def izle() -> None:
-    """Kilit kapanana kadar bekler, kapanınca binaları boşaltır (otomatik kapanma demosu)."""
-    print(f"[sayac] kilit izleniyor ({IZLEME_ARALIGI_SN} sn aralıkla)... Ctrl+C ile çık")
-    while kilit.acik_mi():
-        time.sleep(IZLEME_ARALIGI_SN)
+    """Kilit kapanana kadar bekler; kapanınca binalar.json boşaltılır (kilit.durum() yapar)."""
+    print("[sayac] kilit izleniyor, süre dolunca binalar.json boşaltılacak. Ctrl+C ile çık")
+    son_dakika = None
+    try:
+        while (kalan := kilit.kalan_sure()).total_seconds() > 0:
+            dakika = int(kalan.total_seconds() // 60)
+            if dakika != son_dakika and dakika % 10 == 0:
+                print(f"[sayac] kilidin kapanmasına {dakika} dk var")
+                son_dakika = dakika
+            time.sleep(min(IZLEME_ARALIGI_SN, max(kalan.total_seconds(), 1)))
+    except KeyboardInterrupt:
+        print()
+        print("[sayac] izleme durduruldu. Kilit hâlâ açık; arayüz açıksa süre dolunca dosya yine boşalır,"
+              " değilse `python -m modules.sayac.run` ya da `--kapat` çalıştırın.")
+        return
     yayinla()
+    print("[sayac] kilit kapandı, binalar.json boşaltıldı")
 
 
 def main() -> None:
@@ -102,6 +116,7 @@ def main() -> None:
     g.add_argument("--afet", action="store_true", help="afet ilan et (kilidi aç) ve yayınla")
     g.add_argument("--kapat", action="store_true", help="kilidi elle kapat ve binaları boşalt")
     g.add_argument("--izle", action="store_true", help="kilit süresi dolunca binaları boşalt")
+    p.add_argument("--beklemeden", action="store_true", help="--afet sonrası kilidi izlemeden çık")
     p.add_argument("--kim", default="AFAD-Koordinasyon")
     p.add_argument("--gerekce", default="Afet ilanı")
     a = p.parse_args()
@@ -112,8 +127,10 @@ def main() -> None:
     elif a.kapat:
         kilit.kilidi_kapat(a.kim, a.gerekce)
     yayinla()
-    print(f"[sayac] denetim kaydı zinciri {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'}")
-    if a.izle:
+    r = kilit.dogrulama_raporu()
+    print(f"[sayac] denetim kaydı {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'} "
+          f"(zincir {'sağlam' if r['zincir'] else 'kırık'}, çapa {r['capa']}, {r['kayit_sayisi']} kayıt)")
+    if a.izle or (a.afet and not a.beklemeden):
         izle()
 
 

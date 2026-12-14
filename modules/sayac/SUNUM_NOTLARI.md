@@ -42,8 +42,11 @@ Seçim kodda otomatik: RF anlamlı biçimde iyi değilse daha basit model kalır
 1. Normal günde hiçbir tahmin dışarı çıkmaz: `binalar` listesi boş.
 2. Sadece afet ilanıyla açılan kilit, 120 dakika sonra kendiliğinden kapanır.
 3. Kilit açıkken her okuma kim / ne zaman / neden olarak kaydedilir; reddedilen okuma da kaydedilir.
-4. Kayıt silinemez: her kayıt bir öncekinin özetini (sha256) taşır, silinen ya da değiştirilen kayıt
-   zinciri kırar ve anında fark edilir.
+   Süre dolunca paylaşılan bina dosyası kendiliğinden boşaltılır.
+4. Kayıttaki değişiklik fark edilir: her kayıt bir öncekinin özetini (sha256) taşır, son özet de
+   ayrı bir dosyada ("çapa") tutulur. Bir kaydı silmek ya da değiştirmek, zinciri baştan hesaplasa
+   bile çapayla uyuşmaz. **Sınır:** çapa şimdilik aynı bilgisayarda; tam koruma için son özet
+   ayrıca, örneğin ayrı bir sunucuda saklanmalı. Jüriye bundan fazlası söylenmez.
 5. En küçük birim bina. Daire ya da kişi düzeyinde hiçbir şey paylaşılmaz.
 
 ## "Veri yoksa gri"
