@@ -19,6 +19,13 @@ import config
 from modules.ortak.io import DOSYALAR, oku_json
 
 RISK_RENK = {"Kritik": "#b91c1c", "Yüksek": "#ea580c", "Orta": "#ca8a04"}
+VERI_YOK_RENK = "#9ca3af"
+VERI_YOK_METNI = "Veri yok, insan olmadığı anlamına gelmez"
+NEDEN_METNI = {
+    "sayac_verisi_yok": "sayaç verisi yok",
+    "sayac_arizali": "sayaç arızalı",
+    "abonelik_yok": "abonelik kaydı yok",
+}
 
 st.set_page_config(page_title="AYAZ", layout="wide")
 
@@ -54,6 +61,8 @@ binalar_dosyasi = veri["binalar.json"]
 afet_ilani = bool(binalar_dosyasi.get("meta", {}).get("afet_ilani"))
 # Gizlilik: normal günde ya da afet ilanı yokken bina verisi gösterilmez.
 binalar = binalar_dosyasi.get("binalar", []) if (deprem and afet_ilani) else []
+# "Veri yoksa gri" (5.2.6): verisi olmayan bina gizlenmez, gri gösterilir.
+verisiz_binalar = binalar_dosyasi.get("verisiz_binalar", []) if (deprem and afet_ilani) else []
 mahalleler = veri["mahalleler.json"].get("mahalleler", [])
 merkezler = veri["merkezler.json"].get("merkezler", [])
 doluluk = {m["merkez_id"]: m for m in veri["merkez_doluluk.json"].get("merkezler", [])}
@@ -65,7 +74,7 @@ with harita_kol:
     katmanlar = st.multiselect(
         "Katmanlar",
         ["Mahalle riski", "Binalar", "Merkezler", "Atamalar"],
-        default=["Mahalle riski", "Merkezler", "Atamalar"] + (["Binalar"] if binalar else []),
+        default=["Mahalle riski", "Merkezler", "Atamalar"] + (["Binalar"] if (binalar or verisiz_binalar) else []),
     )
     harita = folium.Map(location=[config.MERKEZ_LAT, config.MERKEZ_LON], zoom_start=14, tiles="OpenStreetMap")
     mahalle_konum = {m["mahalle"]: (m["lat"], m["lon"]) for m in mahalleler if "lat" in m}
@@ -87,6 +96,13 @@ with harita_kol:
                 (b["lat"], b["lon"]), radius=4, color="#1f2937", fill=True,
                 tooltip=f"{b['bina_id']}: {b['kisi_min']}–{b['kisi_max']} kişi (%{int(b['guven'] * 100)} güven)",
             ).add_to(harita)
+        for b in verisiz_binalar:
+            neden = NEDEN_METNI.get(b.get("neden"), b.get("neden", "veri yok"))
+            folium.CircleMarker(
+                (b["lat"], b["lon"]), radius=6, color=VERI_YOK_RENK, weight=2, dash_array="3",
+                fill=True, fill_color=VERI_YOK_RENK, fill_opacity=0.5,
+                tooltip=f"{b['bina_id']} · {b['daire_sayisi']} daire · {neden}<br><b>{VERI_YOK_METNI}</b>",
+            ).add_to(harita)
     if "Merkezler" in katmanlar:
         for m in merkezler:
             d = doluluk.get(m["merkez_id"], {})
@@ -105,18 +121,31 @@ with harita_kol:
                     tooltip=f"{a['mahalle']} → {a['merkez_id']}: {a['kisi']} kişi",
                 ).add_to(harita)
     st_folium(harita, height=560, use_container_width=True, returned_objects=[])
+    if "Binalar" in katmanlar and (binalar or verisiz_binalar):
+        st.markdown(
+            "● <b>Koyu nokta</b>: kişi tahmini var (aralık) &nbsp;&nbsp; "
+            f"<span style='color:{VERI_YOK_RENK}'>◌ <b>Gri nokta</b></span>: {VERI_YOK_METNI}",
+            unsafe_allow_html=True,
+        )
 
 # --- Yan panel ---------------------------------------------------------------
 with panel_kol:
     t1, t2, t3, t4, t5 = st.tabs(["Kim nerede?", "Risk", "Merkezler", "Denetim kaydı", "Kamera"])
     with t1:
-        if not binalar:
+        if not (binalar or verisiz_binalar):
             st.info("Afet ilanı yok: bina düzeyinde doluluk tahmini paylaşılmıyor.")
         else:
-            df = pd.DataFrame(binalar)
-            df["kişi aralığı"] = df["kisi_min"].astype(str) + "–" + df["kisi_max"].astype(str)
-            st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır.")
-            st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı"]], hide_index=True)
+            st.write(f"**{len(binalar)}** binada tahmin var, **{len(verisiz_binalar)}** binada veri yok.")
+            if verisiz_binalar:
+                st.warning(f"{VERI_YOK_METNI}. Bu binalar arama kurtarmada ayrıca kontrol edilmeli.")
+                dv = pd.DataFrame(verisiz_binalar)
+                dv["neden"] = dv["neden"].map(lambda n: NEDEN_METNI.get(n, n))
+                st.dataframe(dv[["bina_id", "mahalle", "daire_sayisi", "neden"]], hide_index=True)
+            if binalar:
+                df = pd.DataFrame(binalar)
+                df["kişi aralığı"] = df["kisi_min"].astype(str) + "–" + df["kisi_max"].astype(str)
+                st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır.")
+                st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı"]], hide_index=True)
     with t2:
         st.caption("Zemin katmanı bina hasar tahmini değil, zemin duyarlılığı ağırlığıdır.")
         st.dataframe(pd.DataFrame(mahalleler).drop(columns=["lat", "lon"], errors="ignore"), hide_index=True)

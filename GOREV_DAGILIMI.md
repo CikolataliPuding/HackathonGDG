@@ -54,6 +54,7 @@ yaz_json("binalar.json", veri)
 - [ ] Doğruluk ve F1 (sunuma girecek tek sayı)
 - [ ] `kilit.py`: `afet_ilan_et()`, `binalari_oku()`, `KILIT_SURESI_DK` sonra otomatik kapanma
 - [ ] Denetim kaydına sadece ekleme
+- [ ] **Yeni — "Veri yoksa gri":** Sayaç verisi olmayan binaları `binalar` yerine `verisiz_binalar` listesine yaz (kişi tahmini yok, 0 da değil). Sentetik veride birkaç binayı bilerek verisiz bırak. Örnek: `data/mock/binalar.json`
 
 **Yapma:** afet ilanı yokken bina yazma, daire düzeyinde alan, tek kesin kişi sayısı.
 
@@ -66,6 +67,7 @@ yaz_json("binalar.json", veri)
 - [ ] `merkezler.py`: OSMnx ile okul / cami / spor salonu, kapasite varsayımları yorumda; internet yoksa mock
 - [ ] `risk.py`: rüzgâr soğuğu (standart formül), yaşlı oranı (kaynak yorumda), kademe eşikleri
 - [ ] `atama.py`: önce Kritik, açgözlü en yakın merkez, %90 dolulukta yönlendirme + `uyarilar`
+- [ ] `binalar.json` içindeki `verisiz_binalar`'ı 0 kişi sayma; verisiz bina olan mahalle için `uyarilar`'a mesaj ekle
 - [ ] Zaman kalırsa PuLP sürümü
 
 **Not:** Mock `mahalleler.json`'a haritada gösterebilmek için mahalle başına `lat`/`lon` (merkez noktası) ekledim. Zorunlu değil ama yazarsanız arayüz mahalleyi ve atama oklarını çizebiliyor.

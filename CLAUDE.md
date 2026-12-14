@@ -90,7 +90,7 @@ Modüller birbirini **sadece** `data/shared/` altındaki JSON dosyaları üzerin
 
 ### 4.1 `binalar.json` (Rol 2 yazar)
 
-Afet ilanı **yoksa** `binalar` listesi boş olmalıdır (Bölüm 5).
+Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır (Bölüm 5).
 
 ```json
 {
@@ -107,11 +107,23 @@ Afet ilanı **yoksa** `binalar` listesi boş olmalıdır (Bölüm 5).
       "guven": 0.80,
       "hasar_olasiligi": 0.35
     }
+  ],
+  "verisiz_binalar": [
+    {
+      "bina_id": "B901",
+      "lat": 39.7495,
+      "lon": 39.4940,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 12,
+      "hasar_olasiligi": 0.35,
+      "neden": "sayac_verisi_yok"
+    }
   ]
 }
 ```
 
 - `kisi_min` / `kisi_max`: güven aralığı. Tek bir kesin sayı **yazma**.
+- `verisiz_binalar`: sayaç verisi olmayan binalar ("Veri yoksa gri", Bölüm 5.2.6). Kişi tahmini alanı **yoktur**; `0` da yazılmaz. `neden`: `"sayac_verisi_yok" | "sayac_arizali" | "abonelik_yok"` (gerekirse yenisi eklenebilir). Bir bina iki listede birden bulunmaz. Alan eskiden yoktu; okuyan kod yokluğunu boş liste saymalı.
 - `hasar_olasiligi`: Rol 3'ün `mahalleler.json` dosyasındaki zemin ağırlığından gelir. Rol 2 bunu okuyup binaya kopyalar.
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
 
@@ -211,6 +223,7 @@ Bu kurallar projenin hikâyesinin ta kendisi. Zaman baskısı altında bile esne
 3. Sentetik veri kullanılıyorsa arayüzde görünür bir **"Sentetik veri"** etiketi olur (`meta.sentetik == true` ise).
 4. Zemin katmanı "zemin duyarlılığı ağırlığı" olarak adlandırılır, **bina hasar tahmini olarak sunulmaz.**
 5. YerNabzı (uydu ile zemin izleme) yapılmış bir iş olarak değil, **yol haritası** olarak sunulur. "Bu sistem olsaydı kimse ölmezdi" gibi cümleler kullanılmaz.
+6. **Veri yoksa gri.** Sayaç verisi olmayan bina haritadan düşürülmez, `0 kişi` sayılmaz. `verisiz_binalar` listesinde yer alır, haritada gri görünür ve yanında **"Veri yok, insan olmadığı anlamına gelmez"** yazar. Atama ve özetlerde bu binalar "bilinmiyor" olarak ayrıca belirtilir.
 
 ---
 
@@ -265,6 +278,7 @@ TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağ�
 5. **Gece tuzağı:** Deprem anındaki tüketim seviyesini tek başına özellik olarak kullanma; uyuyan dolu ev ile boş ev o anda aynı görünür.
 6. Bina toplamı: daireler bağımsız Bernoulli × hane büyüklüğü; simülasyon (ör. 2.000 tekrar) ile %80 aralık → `kisi_min`, `kisi_max`.
 7. Doğrulama: dolu/boş ayrımı için doğruluk ve F1; sunuma girecek tek sayı burada üretilir.
+8. Sayaç verisi olmayan ya da tahmin üretilemeyen binalar `binalar` yerine `verisiz_binalar` listesine yazılır (Bölüm 5.2.6). Sentetik veride birkaç binayı bilerek verisiz bırak ki demo bu durumu gösterebilsin.
 
 **Kilit (`kilit.py`):**
 - `afet_ilan_et(kim, gerekce)`: kilidi açar, kayıt düşer.
@@ -291,6 +305,7 @@ TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağ�
 **Atama (`atama.py`):**
 - Önce Kritik mahalleler. Her mahalle, kapasitesi olan en yakın merkeze (açgözlü).
 - `merkez_doluluk.json` okunur; doluluk kapasitenin %90'ını geçerse yeni gelenler bir sonraki merkeze, `uyarilar` listesine mesaj eklenir.
+- `binalar.json` içindeki `verisiz_binalar` 0 kişi sayılmaz; mahallede verisiz bina varsa `uyarilar` listesine "Kızılay: 3 binada veri yok" gibi mesaj eklenir.
 - Zaman kalırsa PuLP ile toplam mesafeyi en aza indiren sürüm.
 
 ### 7.4 Rol 4 — `app/` ve `modules/ortak/`
@@ -300,7 +315,7 @@ TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağ�
 **Arayüz (`app/streamlit_app.py`):**
 - Streamlit + `streamlit-folium`.
 - Üstte: "Normal gün" / "DEPREM" anahtarı, senaryo saati ve sıcaklığı, gerekiyorsa "Sentetik veri" etiketi.
-- Harita katmanları (açılıp kapanabilir): mahalle hasar ve risk renkleri, bina kişi aralıkları, merkezler ve doluluk çubukları, atama okları, (ek iş) rota.
+- Harita katmanları (açılıp kapanabilir): mahalle hasar ve risk renkleri, bina kişi aralıkları, verisiz binalar (gri, "Veri yok, insan olmadığı anlamına gelmez"), merkezler ve doluluk çubukları, atama okları, (ek iş) rota.
 - Yan panel sekmeleri: Kim nerede? · Risk · Merkezler · Denetim kaydı · Kamera.
 - Veriyi her zaman önce `data/shared/`'dan, yoksa `data/mock/`'tan oku. Böylece bir modül çökse bile demo açılır.
 - Otomatik yenileme: birkaç saniyede bir JSON'ları yeniden oku.
