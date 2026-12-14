@@ -11,6 +11,10 @@ GUVEN_DUZEYI = 0.80
 YUKSEK_DUYARLI_MAHALLELER = ["Atatürk", "İnönü", "Karaağaç", "Kızılay", "Yenimahalle"]
 ZEMIN_AGIRLIGI = {"yuksek": 1.0, "orta": 0.6, "dusuk": 0.3}
 TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağırlıkla ölçeklenir
+# Atamada merkezin bulunduğu bölgenin zemin duyarlılığı cezası (#38): maliyet = mesafe × (1 + ceza).
+# VARSAYIM: bina dayanıklılığı verisi yok; zemin duyarlılığı yüksek bölgedeki merkez hasar görmüş olabilir,
+# bu yüzden son tercih olur ama elenmez. "Depreme dayanıklı bölge" değil, "zemin duyarlılığı düşük bölge" denir.
+ZEMIN_CEZASI = {"yuksek": 0.5, "orta": 0.2, "dusuk": 0.0}
 
 # Merkez doluluk eşiği: bunu geçen merkeze yeni gelen yönlendirilmez (atama + arayüz)
 MERKEZ_DOLULUK_ESIGI = 0.90
