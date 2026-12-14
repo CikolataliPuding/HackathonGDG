@@ -37,6 +37,7 @@ KUTU_GENISLETME = 0.20  # yüz kutusu her yönde %20 büyütülür (saç, kulak,
 PIKSEL_BLOK_SAYISI = 8  # bölge en fazla 8x8 bloğa küçültülüp geri büyütülür (yüz hatları seçilmesin)
 GAUSS_MIN_CEKIRDEK = 31  # Gauss çekirdeği en az bu; büyük bölgelerde bölge boyunun 1/4'üne çıkar
 BAS_ORANI = 0.25  # kişi kutusunun üstten bu oranı baş bölgesi sayılır
+BAS_MIN_YUKSEKLIK = 40  # piksel; uzaktaki (küçük) kişilerde baş bölgesi bundan kısa olmaz
 
 Kutu = tuple[int, int, int, int]  # x, y, genişlik, yükseklik
 
@@ -270,13 +271,15 @@ def bulaniklastir(kare: np.ndarray) -> np.ndarray:
 
 
 def bas_bolgelerini_bulaniklastir(kare: np.ndarray, kisi_kutulari) -> np.ndarray:
-    """Her kişi kutusunun (x1, y1, x2, y2) üst %25'ini aynı yöntemle bulanıklaştırır.
+    """Her kişi kutusunun (x1, y1, x2, y2) üst %25'ini (en az 40 px) aynı yöntemle bulanıklaştırır.
 
-    Yüz dedektörünün kaçırdığı yan dönük yüzler için ikinci emniyet. Kare yerinde değişir.
+    Birincil sansür: yan dönük ve uzak yüzleri de kapsar. Genişliğin tamamı alınır. Kare yerinde değişir.
     """
     kare_y, kare_g = kare.shape[:2]
     for x1, y1, x2, y2 in kisi_kutulari:
-        bas_alt = float(y1) + (float(y2) - float(y1)) * BAS_ORANI  # kırpmadan önce, kutunun gerçek boyuna göre
+        # Kırpmadan önce, kutunun gerçek boyuna göre. Kutu 40 px'ten kısaysa bile 40 px kapatılır (gizlilik lehine).
+        bas_yuksekligi = max(BAS_MIN_YUKSEKLIK, (float(y2) - float(y1)) * BAS_ORANI)
+        bas_alt = float(y1) + bas_yuksekligi
         x1, x2 = max(0, int(x1)), min(kare_g, int(round(float(x2))))
         y1, y2 = max(0, int(y1)), min(kare_y, int(round(bas_alt)))
         if x2 > x1 and y2 > y1:
