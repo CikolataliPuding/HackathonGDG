@@ -17,7 +17,8 @@ binaların tüketimi gerçek Londra kış eğrilerinden (LCL) gelir. `binalar.js
 | **Puan / 100** | **62** | **64** | **61** | **47** |
 
 LCL'de kurala dayalı yaklaşık etiketle F1 **hesaplanmaz**: model akşam aktivitesine baktığı için kuralı geri
-bulur, sayı anlamsız olur. Gerçek veride doğrulama ancak ECO'nun etiketleriyle yapılabilir (sonraki adım).
+bulur, sayı anlamsız olur. Gerçek veride doğrulama ECO'nun etiketleriyle yapıldı (`modules/sayac/eco.py`, 16:30): sentetikte eğitilen model,
+5 İsviçre hanesinin 149 kış gecesinde AUC 0,889, makro F1 0,79 (sadece 03:00 tüketimi AUC 0,683).
 
 ## Denenen kaynaklar
 

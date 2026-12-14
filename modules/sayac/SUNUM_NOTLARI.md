@@ -16,7 +16,24 @@ Makro F1 boş evleri bulmayı da ölçtüğü için dürüst olan budur.
 - Etiket (evde kimse var mı?) **sentetik**: gerçek veri setinde böyle bir bilgi yok. Doğruluk sayısı
   (makro F1 0,87) etiketli sentetik veride ölçüldü; gerçek Londra verisinde doğruluk iddia edilmez.
 - Söylenecek cümle: *"Model gerçek Londra sayaç eğrileri üzerinde çalışıyor; doğruluğu etiketli sentetik veride
-  ölçtük. Gerçek etiketli veriyle (ör. ETH Zürih ECO) doğrulamak sıradaki adım."*
+  ölçtük. Gerçek etiketli 5 İsviçre hanesinde (ECO) de sınadık: AUC 0,89."*
+
+## Gerçek etiketli veride sınama (ECO, ETH Zürih)
+
+Model **sadece sentetik veriyle** eğitildi, sonra hiç görmediği 5 gerçek İsviçre hanesinin kış gecelerinde
+(Kasım 2012–Ocak 2013, 149 gece, 14'ünde ev boş) gerçek doluluk etiketiyle sınandı:
+
+| | Bizim model | Sadece 03:00 tüketimi | "Herkes evde" |
+|---|---|---|---|
+| Ayırt etme gücü (AUC) | **0,89** | 0,68 | 0,50 |
+| Makro F1 | **0,79** | | ~0,48 |
+| Doğruluk | 0,91 | | 0,91 |
+
+- Gece tuzağı gerçek veride de var: 03:00 tüketimi tek başına zayıf (AUC 0,68).
+- Doğruluk yanıltıcı: evlerin %91'i dolu olduğu için "herkes evde" demek de %91 doğru. Bu yüzden AUC ve makro F1.
+- Sınır: 5 hane, 14 boş gece; küçük bir örnek. Uyku ayrıca işaretlenmemiş. "Gerçek veride işe yarıyor" diyebiliriz,
+  "kesin doğruluk şu" diyemeyiz.
+- Kaynak: Kleiminger, Beckel, Santini (2015), UbiComp; veri DOI 10.5905/ethz-1007-35, CC BY 4.0.
 
 ## Gece tuzağı (en güçlü hikâye)
 
