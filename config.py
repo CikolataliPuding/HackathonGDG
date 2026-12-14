@@ -15,6 +15,10 @@ TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağ�
 # Merkez doluluk eşiği: bunu geçen merkeze yeni gelen yönlendirilmez (atama + arayüz)
 MERKEZ_DOLULUK_ESIGI = 0.90
 
+# Demoda webcam'in temsil ettiği ısınma merkezinin kimliği (issue #9). Kamera (Rol 1) bu kimliği sayar;
+# toplanma (Rol 3) seçilen binaya (modules/toplanma/sabitler.KAMERA_MERKEZI_ADI) her zaman bu kimliği verir.
+KAMERA_MERKEZ_ID = "M01"
+
 # Arayüz yenileme aralığı (saniye)
 ARAYUZ_YENILEME_SN = 5
 
