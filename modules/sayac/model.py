@@ -1,0 +1,246 @@
+"""Rol 2 — Doluluk modeli ve bina kişi aralığı (Sprint 2, CLAUDE.md 7.2).
+
+Akış:
+1. taban_yuk  = son TABAN_PENCERE_GUN günün %TABAN_YUZDELIK'lik dilimi (buzdolabı, modem)
+2. aktif      = tuketim - taban_yuk (negatifler 0)
+3. Özellikler (hepsi deprem saatinden ÖNCEKİ saatlerden):
+   - aksam_aktif        : önceki akşam 18:00-24:00 aktif enerji
+   - son_aktivite_saat  : son aktif saatten hedef saate kadar geçen saat
+   - aktif_gun_3        : son 3 günde aktif gün sayısı
+   - benzerlik          : son 24 saatin, hanenin normal günlük desenine kosinüs benzerliği
+4. Lojistik regresyon ve küçük random forest aynı bölmede karşılaştırılır; test makro F1'i
+   yüksek olan seçilir (eşitlikte daha basit ve kalibre olan lojistik regresyon) -> p_dolu
+5. Gece tuzağı: hedef saatteki (03:00) tüketim özellik DEĞİLDİR. Uyuyan dolu ev ile
+   boş ev o saatte aynı görünür; karşılaştırma için ayrı bir "taban çizgi" modeli
+   sadece 03:00 tüketimiyle eğitilip raporlanır.
+6. Bina toplamı: daireler bağımsız Bernoulli(p_dolu) x hane büyüklüğü (dağılımdan),
+   SIM_TEKRAR simülasyon -> config.GUVEN_DUZEYI aralığı -> kisi_min, kisi_max.
+7. Doğrulama: haneye göre ayrılmış test kümesinde doğruluk ve F1.
+
+Eğitim örnekleri: geçmiş 3 haftadaki her gecenin 03:00'ü (hane x gece). Deprem gecesi
+eğitime girmez, sadece tahmin edilir.
+
+Gizlilik: hane düzeyi olasılıklar sadece bu modülün içinde yaşar. Dışarı çıkan en
+küçük birim binadır (CLAUDE.md 5.1.3).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, brier_score_loss, f1_score
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+import config
+from modules.sayac import veri
+
+# --- Model ayarları (modül içi, senaryo sabiti değil) ---------------------------
+TABAN_PENCERE_GUN = 14
+TABAN_YUZDELIK = 5
+AKTIF_ESIK_KWH = 0.10          # bu kadar aktif tüketim olan saat "aktivite" sayılır
+GUNLUK_AKTIF_ESIK_KWH = 1.0    # bir günün "aktif gün" sayılması için toplam aktif enerji
+BENZERLIK_GUN = 7              # normal desen için geriye bakılan gün sayısı
+OZELLIK_PENCERE_SAAT = 24 * (BENZERLIK_GUN + 1)
+TEST_ORANI = 0.3
+SIM_TEKRAR = 2000
+TOHUM = 42
+
+OZELLIKLER = ["aksam_aktif", "son_aktivite_saat", "aktif_gun_3", "benzerlik"]
+
+
+def _matrisler(t: dict[str, pd.DataFrame]) -> tuple[np.ndarray, np.ndarray, pd.Index, pd.DatetimeIndex]:
+    """Uzun tabloyu (hane x saat) tüketim ve etiket matrislerine çevirir."""
+    tk = t["tuketim"]
+    K = tk.pivot(index="hane_id", columns="zaman", values="tuketim_kwh").sort_index(axis=1)
+    L = tk.pivot(index="hane_id", columns="zaman", values="dolu").reindex_like(K)
+    return K.to_numpy(float), L.to_numpy(float), K.index, pd.DatetimeIndex(K.columns)
+
+
+def ozellikler(K: np.ndarray, i: int) -> tuple[pd.DataFrame, np.ndarray]:
+    """Hedef saat indeksi i için hane başına özellikler ve 'eksik' maskesi.
+
+    Sadece [i - pencere, i) aralığı kullanılır; i'nin kendisi (deprem anı) kullanılmaz.
+    """
+    gecmis = K[:, max(0, i - 24 * TABAN_PENCERE_GUN):i]
+    pencere = K[:, i - OZELLIK_PENCERE_SAAT:i]
+    eksik = np.isnan(pencere).any(axis=1)
+
+    with np.errstate(all="ignore"):
+        taban = np.nanpercentile(np.where(np.isnan(gecmis).all(axis=1, keepdims=True), 0, gecmis),
+                                 TABAN_YUZDELIK, axis=1)
+    aktif = np.clip(np.nan_to_num(pencere) - taban[:, None], 0, None)
+
+    aksam = aktif[:, -9:-3].sum(axis=1)                       # 18:00-24:00 (hedef 03:00)
+
+    son48 = aktif[:, -48:] > AKTIF_ESIK_KWH
+    son_idx = np.where(son48.any(axis=1), 47 - np.argmax(son48[:, ::-1], axis=1), -1)
+    son_aktivite = np.where(son_idx >= 0, 48 - son_idx, 49)
+
+    gunler = np.stack([aktif[:, -24 * (k + 1): (-24 * k) or None].sum(axis=1) for k in range(3)], axis=1)
+    aktif_gun_3 = (gunler > GUNLUK_AKTIF_ESIK_KWH).sum(axis=1)
+
+    bugun = aktif[:, -24:]
+    normal = np.mean([aktif[:, -24 * (k + 1):-24 * k] for k in range(1, BENZERLIK_GUN + 1)], axis=0)
+    pay = (bugun * normal).sum(axis=1)
+    payda = np.linalg.norm(bugun, axis=1) * np.linalg.norm(normal, axis=1)
+    benzerlik = np.divide(pay, payda, out=np.zeros_like(pay), where=payda > 0)
+
+    X = pd.DataFrame({"aksam_aktif": aksam, "son_aktivite_saat": son_aktivite,
+                      "aktif_gun_3": aktif_gun_3, "benzerlik": benzerlik})
+    return X, eksik
+
+
+def _hedef_indeksler(zamanlar: pd.DatetimeIndex) -> list[int]:
+    """Deprem saatiyle aynı saatteki (03:00) her gece; yeterli geçmişi olanlar."""
+    son = len(zamanlar) - 1
+    return list(range(son % 24, son + 1, 24))[-(len(zamanlar) // 24):]
+
+
+def _egitim_kumesi(K, L, hedefler):
+    parcalar = []
+    for i in hedefler:
+        if i < OZELLIK_PENCERE_SAAT:
+            continue
+        X, eksik = ozellikler(K, i)
+        X["hane_no"] = np.arange(len(K))
+        X["y"] = L[:, i]
+        X["tuketim_0300"] = K[:, i]          # sadece gece tuzağı karşılaştırması için
+        parcalar.append(X[~eksik & ~np.isnan(K[:, i])])
+    return pd.concat(parcalar, ignore_index=True)
+
+
+MODEL_TURLERI = ("lojistik_regresyon", "random_forest")
+SECIM_TOLERANSI = 0.005        # RF bu kadardan fazla iyi değilse basit model kalır
+
+
+def _yeni_model(tur: str = "lojistik_regresyon"):
+    if tur == "random_forest":
+        return RandomForestClassifier(n_estimators=200, max_depth=6, min_samples_leaf=20,
+                                      random_state=TOHUM, n_jobs=-1)
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+
+
+def _skorlar(y, tahmin) -> dict:
+    return {"dogruluk": round(accuracy_score(y, tahmin), 3),
+            "f1": round(f1_score(y, tahmin), 3),
+            "f1_makro": round(f1_score(y, tahmin, average="macro"), 3)}
+
+
+def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None) -> dict:
+    """Modeli eğitir, doğrular, deprem gecesi için bina aralıklarını üretir.
+
+    Döner: {"binalar": DataFrame, "verisiz_binalar": DataFrame, "metrikler": dict}
+    """
+    t = t or veri.yukle()
+    K, L, haneler_idx, zamanlar = _matrisler(t)
+    hedefler = _hedef_indeksler(zamanlar)
+    deprem_i = hedefler[-1]
+    assert zamanlar[deprem_i] == pd.Timestamp(config.DEPREM_ZAMANI)
+
+    # --- Eğitim / doğrulama (deprem gecesi hariç) ---------------------------------
+    ek = _egitim_kumesi(K, L, hedefler[:-1])
+    bolucu = GroupShuffleSplit(n_splits=1, test_size=TEST_ORANI, random_state=TOHUM)
+    egt, tst = next(bolucu.split(ek, groups=ek["hane_no"]))
+    egt, tst = ek.iloc[egt], ek.iloc[tst]
+
+    # Deprem gecesi, test hanelerinde (model bu haneleri hiç görmedi)
+    X_d, eksik_d = ozellikler(K, deprem_i)
+    test_haneleri = np.zeros(len(K), bool)
+    test_haneleri[tst["hane_no"].unique()] = True
+    dm = test_haneleri & ~eksik_d & ~np.isnan(K[:, deprem_i])
+
+    karsilastirma = {}
+    for tur in MODEL_TURLERI:
+        m = _yeni_model(tur).fit(egt[OZELLIKLER], egt["y"])
+        karsilastirma[tur] = {
+            "test_geceleri": _skorlar(tst["y"], m.predict(tst[OZELLIKLER])),
+            "test_deprem_gecesi": _skorlar(L[dm, deprem_i], m.predict(X_d[dm])),
+            "brier": round(brier_score_loss(tst["y"], m.predict_proba(tst[OZELLIKLER])[:, 1]), 4),
+        }
+    lr, rf = (karsilastirma[t]["test_geceleri"]["f1_makro"] for t in MODEL_TURLERI)
+    secilen = "random_forest" if rf > lr + SECIM_TOLERANSI else "lojistik_regresyon"
+    taban_cizgi = _yeni_model().fit(egt[["tuketim_0300"]], egt["y"])
+
+    metrikler = {
+        "model": secilen,
+        "ozellikler": OZELLIKLER,
+        **{k: v for k, v in karsilastirma[secilen].items()},
+        "gece_tuzagi_sadece_0300": _skorlar(tst["y"], taban_cizgi.predict(tst[["tuketim_0300"]])),
+        "karsilastirma": karsilastirma,
+        "egitim_ornek": len(egt), "test_ornek": len(tst),
+    }
+
+    # --- Son model: bütün geçmiş gecelerle eğit, deprem gecesini tahmin et ---------
+    model = _yeni_model(secilen).fit(ek[OZELLIKLER], ek["y"])
+    p_dolu = pd.Series(np.nan, index=haneler_idx)
+    p_dolu[~eksik_d] = model.predict_proba(X_d[~eksik_d])[:, 1]
+
+    hic_veri_yok = pd.Series(np.isnan(K).all(axis=1), index=haneler_idx)
+    binalar, verisiz = _bina_toplami(t, p_dolu, hic_veri_yok)
+    metrikler["aralik_kapsama"] = _kapsama(t, binalar, L[:, deprem_i], haneler_idx)
+    return {"binalar": binalar, "verisiz_binalar": verisiz, "metrikler": metrikler}
+
+
+def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Bernoulli x hane büyüklüğü simülasyonu ile bina başına kişi aralığı.
+
+    Hane büyüklüğü gerçekte bilinmez; dağılımdan (veri.HANE_BUYUKLUGU) çekilir.
+    Bir dairesinin bile tahmini üretilemeyen bina verisiz sayılır (kısmi tahmin yok).
+    """
+    rng = np.random.default_rng(TOHUM)
+    boyutlar = np.array(list(veri.HANE_BUYUKLUGU))
+    olasiliklar = np.array(list(veri.HANE_BUYUKLUGU.values()))
+    alt_q = (1 - config.GUVEN_DUZEYI) / 2
+
+    haneler = t["haneler"].set_index("hane_id")
+    tahminli, verisiz = [], []
+    for b in t["binalar"].itertuples(index=False):
+        bina_haneleri = haneler.index[haneler["bina_id"] == b.bina_id]
+        p = p_dolu[bina_haneleri].to_numpy()
+        temel = {"bina_id": b.bina_id, "lat": b.lat, "lon": b.lon, "mahalle": b.mahalle,
+                 "daire_sayisi": int(b.daire_sayisi)}
+        if np.isnan(p).any():
+            verisiz.append({**temel, "neden": _neden(b, bool(hic_veri_yok[bina_haneleri].all()))})
+            continue
+        dolu = rng.random((SIM_TEKRAR, len(p))) < p
+        kisi = rng.choice(boyutlar, p=olasiliklar, size=(SIM_TEKRAR, len(p)))
+        toplam = (dolu * kisi).sum(axis=1)
+        tahminli.append({**temel,
+                         "kisi_min": int(np.floor(np.quantile(toplam, alt_q))),
+                         "kisi_max": int(np.ceil(np.quantile(toplam, 1 - alt_q))),
+                         "guven": config.GUVEN_DUZEYI})
+    return pd.DataFrame(tahminli), pd.DataFrame(verisiz)
+
+
+def _neden(b, hic_veri_yok: bool) -> str:
+    """Abonelik bilgisi dağıtım şirketinin kaydından gelir; diğerleri veriden çıkarılır:
+    hiç okuma yoksa "sayac_verisi_yok", önceden okuma varken kesildiyse "sayac_arizali"."""
+    if b.veri_eksik_neden == "abonelik_yok":
+        return "abonelik_yok"
+    return "sayac_verisi_yok" if hic_veri_yok else "sayac_arizali"
+
+
+def _kapsama(t, binalar: pd.DataFrame, dolu_deprem: np.ndarray, haneler_idx: pd.Index) -> dict:
+    """Gerçek kişi sayısı (sentetik yer gerçeği) aralığın içinde mi? Dürüstlük ölçüsü."""
+    h = t["haneler"].set_index("hane_id").loc[haneler_idx]
+    gercek = (pd.Series(dolu_deprem, index=haneler_idx) * h["hane_buyuklugu"]).groupby(h["bina_id"]).sum()
+    g = gercek.reindex(binalar["bina_id"]).to_numpy()
+    icinde = (g >= binalar["kisi_min"].to_numpy()) & (g <= binalar["kisi_max"].to_numpy())
+    return {"hedef": config.GUVEN_DUZEYI, "gerceklesen": round(float(icinde.mean()), 3),
+            "bina": int(len(binalar))}
+
+
+def main() -> None:
+    import json
+
+    s = egit_ve_tahmin_et()
+    print(json.dumps(s["metrikler"], ensure_ascii=False, indent=2))
+    print(s["binalar"].head().to_string())
+    print(s["verisiz_binalar"].to_string())
+
+
+if __name__ == "__main__":
+    main()
