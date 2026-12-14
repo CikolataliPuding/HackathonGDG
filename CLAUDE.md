@@ -30,7 +30,7 @@ Her rol kendi klasöründe çalışır. Başkasının klasöründe değişiklik 
 |---|---|---|---|
 | Rol 1 | Kamera: KVKK uyumlu giriş/çıkış sayımı | `modules/kamera/` | `data/shared/merkez_doluluk.json` |
 | Rol 2 | Akıllı sayaç: doluluk tahmini, acil durum kilidi, denetim kaydı | `modules/sayac/` | `data/shared/binalar.json`, `data/shared/denetim_kaydi.json` |
-| Rol 3 | Zemin katmanı, ısınma merkezleri, risk, atama | `modules/toplanma/` | `data/shared/mahalleler.json`, `data/shared/merkezler.json`, `data/shared/atamalar.json` |
+| Rol 3 | Zemin katmanı, ısınma merkezleri, risk, atama, deprem verisi | `modules/toplanma/` | `data/shared/mahalleler.json`, `data/shared/merkezler.json`, `data/shared/atamalar.json`, `data/shared/deprem.json` |
 | Rol 4 | Entegrasyon, ortak kod, Streamlit arayüzü, sunum; diğerlerine destek | `app/`, `modules/ortak/`, `data/mock/` | (Tüm dosyaları okur) |
 
 **Ek işler** (sadece 18:00 kontrol noktası geçildiyse): AGİS rotası ve sıvılaşmaya göre yol cezası. Bitiren alır; varsayılan olarak Rol 1 ve Rol 3.
@@ -66,6 +66,7 @@ ayaz/
 │   │   ├── merkezler.py       # OSM'den merkezler ve kapasite
 │   │   ├── risk.py            # Risk kademesi
 │   │   ├── atama.py           # Mahalle -> merkez atama
+│   │   ├── kandilli.py        # Kandilli deprem verisi, etki alanı, afet ilanı önerisi (#48)
 │   │   └── run.py
 │   └── lojistik/              # Ek iş: AGİS rotası
 ├── data/
@@ -255,6 +256,30 @@ Modül çıktısı değil, demo bölgesinin sabit altlığı. `python -m modules
 - Bölge `config.HARITA_SINIRI`'dan gelir. GeoJSON koordinat sırası `[boylam, enlem]`'dir (diğer dosyalardaki `lat`/`lon` alanlarının tersi).
 - Atıf (`meta.atif`) haritada görünmek zorundadır (ODbL lisansı).
 - `data/mock/` altındaki mahalle, bina ve merkez konumları bu altlıktaki gerçek konumlara oturtulmuştur; adlar ve sayılar uydurmadır.
+
+### 4.8 `deprem.json` (Rol 3 yazar, #48)
+
+Akışın başlangıcı: Kandilli'den (KRDAE) gelen olay, etkilenen bölge ve **afet ilanı önerisi**. `python -m modules.toplanma.kandilli` yazar; `--cevrimdisi` ile `data/mock/deprem.json`'daki simüle olayı, `--elle --buyukluk 6.8 --lat .. --lon ..` ile elle girileni kullanır. Kandilli'ye ulaşılamazsa kendiliğinden mock'a düşer.
+
+```json
+{
+  "meta": {"uretici": "rol3", "zaman": "...", "kaynak": "kandilli | mock | elle", "sentetik": false},
+  "olay": {"zaman": "2026-12-14T03:00:00", "buyukluk": 6.8, "buyukluk_turu": "Mw", "derinlik_km": 10.0,
+           "lat": 39.748, "lon": 39.496, "yer": "ERZINCAN MERKEZ (SİMÜLE)", "kaynak_kimligi": "..."},
+  "etkilenen_mahalleler": ["Kızılay", "Atatürk"],
+  "etki_yaricapi_km": 29.6,
+  "demo_bolgesinde": true,
+  "afet_ilani_onerisi": true,
+  "aciklama": "M6.8 demo bölgesini etkiliyor: afet ilanı ÖNERİLİR, karar görevlide"
+}
+```
+
+- **Kandilli erken uyarı değildir:** olay tespit edilip çözüldükten sonra (dakikalar içinde) yayınlanır. AYAZ için müdahale tetikleyicisidir; sunumda "erken uyarı" denmez.
+- `afet_ilani_onerisi`: büyüklük `config.DEPREM_ALARM_ESIGI` ve üstü **ve** demo bölgesinin merkezi etki yarıçapında. Bu bir **öneridir**; afet ilanını görevli verir (Rol 2 kilidi ve denetim kaydı aynen). Arayüz "Afet ilanı önerisi" diye gösterir.
+- `etki_yaricapi_km`: **yaklaşık, varsayım**. `config.ETKI_YARICAPI_*` katsayılarıyla büyüklükten hesaplanır (Wells & Coppersmith 1994 yüzey kırığı uzunluğu bağıntısından esinli, alt sınırlı). Hasar ya da şiddet haritası değildir.
+- Olay demo bölgesi dışındaysa `demo_bolgesinde: false`, `etkilenen_mahalleler` boş, `aciklama` "demo bölgesi dışında" der.
+- `kaynak` `"mock"` ya da `"elle"` ise `meta.sentetik` **true** olmak zorunda (şema doğrular) ve arayüzde etiket görünür.
+- Demo `config.DEPREM_ZAMANI` ile uyumlu: mock olayın saati odur (sayaç modeli deprem anına göre çalışır).
 
 ---
 
@@ -469,4 +494,5 @@ Bir paket kurulamazsa (ör. `mediapipe`), o modülün sahibine haber ver ve saht
 - Özşahin E, Eroğlu İ (2019). Erzincan kentinde yerel zemin özelliklerinin deprem duyarlılığına etkisi. *Doğal Afetler ve Çevre Dergisi* 5(1):41–57. https://doi.org/10.21324/dacd.428012
 - Subaşı Duman E, İkizler S (2014). Assessment of liquefaction potential of Erzincan Province and its vicinity, Turkey. *Natural Hazards* 73(3):1863–1887. https://doi.org/10.1007/s11069-014-1170-z
 - Büyükakpınar P ve ark. (2025). Seismic, field, and remote sensing analysis of the 13 February 2024 Çöpler gold mine landslide, Erzincan, Türkiye. *The Seismic Record* 5(2):165–174. https://doi.org/10.1785/0320250007
+- Wells DL, Coppersmith KJ (1994). New empirical relationships among magnitude, rupture length, rupture width, rupture area, and surface displacement. *Bulletin of the Seismological Society of America* 84(4):974–1002. (Etki yarıçapı varsayımının esin kaynağı, #48.)
 - Pullinger M ve ark. (2021). The IDEAL household energy dataset. *Scientific Data* 8:146. https://doi.org/10.1038/s41597-021-00921-y

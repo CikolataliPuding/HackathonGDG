@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "uretici": "rol3",
+    "zaman": "2026-12-14T03:03:00",
+    "kaynak": "mock",
+    "sentetik": true,
+    "not": "Sahte örnek: Erzincan merkezde simüle M6.8 (demo senaryosu, gerçek olay değil). Kandilli erken uyarı değildir; etki yarıçapı yaklaşık bir varsayımdır."
+  },
+  "olay": {
+    "zaman": "2026-12-14T03:00:00",
+    "buyukluk": 6.8,
+    "buyukluk_turu": "Mw",
+    "derinlik_km": 10.0,
+    "lat": 39.748,
+    "lon": 39.496,
+    "yer": "ERZINCAN MERKEZ (SİMÜLE)",
+    "cozum_niteligi": "simüle",
+    "kaynak_kimligi": "simule-ayaz-demo"
+  },
+  "etkilenen_mahalleler": [
+    "Kızılay",
+    "Atatürk",
+    "İnönü",
+    "Karaağaç",
+    "Yenimahalle",
+    "Cumhuriyet",
+    "Hocabey"
+  ],
+  "etki_yaricapi_km": 29.6,
+  "demo_bolgesinde": true,
+  "demo_merkezine_uzaklik_km": 0.6,
+  "afet_ilani_onerisi": true,
+  "aciklama": "M6.8 demo bölgesini etkiliyor: afet ilanı ÖNERİLİR, karar görevlide"
+}

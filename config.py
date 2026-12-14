@@ -48,3 +48,16 @@ GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına ek
 # 0,3'te 9 (%0,47), 0,1'de 5 (%0,26); makro F1 0,867 / 0,841 / 0,826. Tehlikeli hatayı %0,5'in altına
 # indiren en yüksek eşik 0,3.
 DOLU_ESIGI = 0.3
+
+# Kandilli'den deprem verisi (#48, modules/toplanma/kandilli.py). Kandilli erken uyarı DEĞİLDİR: olay tespit
+# edilip çözüldükten sonra (dakikalar içinde) yayınlanır; AYAZ için müdahale tetikleyicisidir.
+# Adres ve biçim 14 Aralık 2026'da kontrol edildi: <pre> içinde sabit sütunlu metin tablo, windows-1254,
+# sütunlar "Tarih Saat Enlem(N) Boylam(E) Derinlik(km) MD ML Mw Yer Çözüm Niteliği", boş büyüklük "-.-".
+KANDILLI_URL = "http://www.koeri.boun.edu.tr/scripts/lst0.asp"
+KANDILLI_ZAMAN_ASIMI_SN = 10
+DEPREM_ALARM_ESIGI = 5.0          # bu büyüklük ve üstü + demo bölgesini etkiliyorsa afet ilanı ÖNERİSİ
+# Etki yarıçapı (YAKLAŞIK, VARSAYIM): Wells & Coppersmith (1994) yüzey kırığı uzunluğu bağıntısından esinli
+# log10(km) = A + B·M; küçük depremlerde alt sınır. M6.8 -> ~30 km. Hasar ya da şiddet haritası değildir.
+ETKI_YARICAPI_A = -3.22
+ETKI_YARICAPI_B = 0.69
+ETKI_YARICAPI_MIN_KM = 10.0
