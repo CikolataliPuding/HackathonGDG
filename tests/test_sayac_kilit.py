@@ -212,3 +212,54 @@ def test_izleyicisiz_secenegi(gecici_depo, monkeypatch):
     monkeypatch.setattr(run, "arka_planda_izle", lambda: pytest.fail("izleyici başlamamalı"))
     monkeypatch.setattr(sys, "argv", ["run", "--afet", "--izleyicisiz"])
     run.main()
+
+
+# --- #30: silmeden sonraki ilk yazma silmeyi gizlememeli --------------------------------
+def _islemler(tmp_path):
+    return [k["islem"] for k in _kayitlar(tmp_path)]
+
+
+def test_kayit_dosyasi_silinip_yeni_kayit_yazilinca_kurcalama_tespit(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma", simdi=T0)
+    (gecici_depo / kilit.DENETIM_ADI).unlink()
+    kilit.binalari_oku("AFAD", "okuma 2", simdi=T0)
+    assert _islemler(gecici_depo) == ["kurcalama_tespit", "okuma"]
+    tespit = _kayitlar(gecici_depo)[0]
+    assert tespit["kim"] == "sistem" and tespit["eski_kayit_sayisi"] == 2 and tespit["yeni_kayit_sayisi"] == 0
+    assert not kilit.kaydi_dogrula()
+    assert kilit.dogrulama_raporu()["kurcalama"] == 1
+
+
+def test_son_kayitlar_kesilip_yeni_kayit_yazilinca_kurcalama_tespit(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    for n in range(3):
+        kilit.binalari_oku("AFAD", f"okuma {n}", simdi=T0)
+    yol = gecici_depo / kilit.DENETIM_ADI
+    d = json.loads(yol.read_text(encoding="utf-8"))
+    d["kayitlar"] = d["kayitlar"][:2]                      # kalan zincir hâlâ geçerli
+    yol.write_text(json.dumps(d), encoding="utf-8")
+    kilit.binalari_oku("AFAD", "sonraki", simdi=T0)
+    assert _islemler(gecici_depo)[-2:] == ["kurcalama_tespit", "okuma"]
+    assert not kilit.kaydi_dogrula()
+
+
+def test_kurcalama_tespiti_sonraki_yazmalarla_kaybolmaz(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    (gecici_depo / kilit.DENETIM_ADI).unlink()
+    for n in range(3):
+        kilit.binalari_oku("AFAD", f"okuma {n}", simdi=T0)
+    r = kilit.dogrulama_raporu()
+    assert r["capa"] == "uyumlu" and r["kurcalama"] == 1    # çapa güncel ama tespit kalıcı
+    assert not kilit.kaydi_dogrula()
+    assert _islemler(gecici_depo).count("kurcalama_tespit") == 1
+
+
+def test_sifirla_bilincli_temiz_baslangic_kurcalama_sayilmaz(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma", simdi=T0)
+    tasinan = kilit.sifirla(gecici_depo / "arsiv")
+    assert len(tasinan) == 2 and all(p.exists() for p in tasinan)   # silinmedi, arşivde
+    kilit.afet_ilan_et("AFAD", "Yeni tatbikat", simdi=T0)
+    assert _islemler(gecici_depo) == ["kilit_acildi"]
+    assert kilit.kaydi_dogrula() and kilit.dogrulama_raporu()["kurcalama"] == 0
