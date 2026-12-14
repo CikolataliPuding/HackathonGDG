@@ -59,6 +59,18 @@ with sag:
     if st.button("Yenile"):
         st.rerun()
 
+ESKI_VERI_RENK = "#d97706"   # turuncu: eski sayaç verisi (#26)
+
+
+def veri_yasi_metni(bina: dict, html: bool = False) -> str:
+    """#26: "x dk önceki veri" (verinin yaşı; hayatta kalma süresi değil). Alan yoksa boş."""
+    dk = bina.get("veri_yasi_dk")
+    if dk is None:
+        return ""
+    metin = f"{dk} dk önceki veri" + (" (eski)" if bina.get("veri_durumu") == "eski" else "")
+    return f"<br>{metin}" if html else f" · {metin}"
+
+
 def kilit_suresi_doldu(bina_meta: dict) -> bool:
     """binalar.json'daki meta.kilit_bitis geçtiyse True (5.1.5: kilit kendiliğinden kapanır)."""
     bitis = bina_meta.get("kilit_bitis")
@@ -138,9 +150,13 @@ with harita_kol:
             ).add_to(harita)
     if "Binalar" in katmanlar:
         for b in binalar:
+            eski = b.get("veri_durumu") == "eski"
             folium.CircleMarker(
-                (b["lat"], b["lon"]), radius=4, color="#1f2937", fill=True,
-                tooltip=f"{b['bina_id']}: {b['kisi_min']}–{b['kisi_max']} kişi (%{int(b['guven'] * 100)} güven)",
+                (b["lat"], b["lon"]), radius=5 if eski else 4,
+                color=ESKI_VERI_RENK if eski else "#1f2937", weight=3 if eski else 1, fill=True,
+                fill_color="#1f2937",
+                tooltip=(f"{b['bina_id']}: {b['kisi_min']}–{b['kisi_max']} kişi (%{int(b['guven'] * 100)} güven)"
+                         + veri_yasi_metni(b, html=True)),
             ).add_to(harita)
         for b in verisiz_binalar:
             neden = NEDEN_METNI.get(b.get("neden"), b.get("neden", "veri yok"))
@@ -170,6 +186,8 @@ with harita_kol:
     if "Binalar" in katmanlar and (binalar or verisiz_binalar):
         st.markdown(
             "● <b>Koyu nokta</b>: kişi tahmini var (aralık) &nbsp;&nbsp; "
+            f"<span style='color:{ESKI_VERI_RENK}'>◉ <b>Turuncu kenarlı</b></span>: tahmin "
+            f"{config.VERI_ESKI_ESIK_DK} dk'dan eski sayaç verisine dayanıyor &nbsp;&nbsp; "
             f"<span style='color:{VERI_YOK_RENK}'>◌ <b>Gri nokta</b></span>: {VERI_YOK_METNI}",
             unsafe_allow_html=True,
         )
@@ -192,8 +210,15 @@ with panel_kol:
             if binalar:
                 df = pd.DataFrame(binalar)
                 df["kişi aralığı"] = df["kisi_min"].astype(str) + "–" + df["kisi_max"].astype(str)
-                st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır.")
-                st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı"]], hide_index=True)
+                df["verinin yaşı"] = [veri_yasi_metni(b).strip(" ·") for b in binalar]
+                st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır. "
+                           "\"Verinin yaşı\" tahminin dayandığı son sayaç okumasının deprem anından kaç dakika "
+                           "önce geldiğidir; süre tahmini değildir.")
+                eski_sayi = sum(b.get("veri_durumu") == "eski" for b in binalar)
+                if eski_sayi:
+                    st.caption(f"⚠️ {eski_sayi} binada tahmin {config.VERI_ESKI_ESIK_DK} dk'dan eski veriye dayanıyor.")
+                st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı", "verinin yaşı"]],
+                             hide_index=True)
     with t2:
         st.caption("Zemin katmanı bina hasar tahmini değil, zemin duyarlılığı ağırlığıdır.")
         st.dataframe(pd.DataFrame(mahalleler).drop(columns=["lat", "lon"], errors="ignore"), hide_index=True)

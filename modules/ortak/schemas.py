@@ -36,6 +36,10 @@ class Bina(_Taban):
     kisi_max: int = Field(ge=0)
     guven: float = Field(ge=0, le=1)
     hasar_olasiligi: float = Field(ge=0, le=1)
+    # #26: tahminin dayandığı son sayaç okumasının yaşı (verinin yaşı, süre tahmini değil).
+    # Eski dosyalarla uyum için isteğe bağlı.
+    veri_yasi_dk: int | None = Field(default=None, ge=0)
+    veri_durumu: Literal["guncel", "eski"] | None = None
 
     @model_validator(mode="after")
     def _aralik(self):
@@ -60,6 +64,7 @@ class VerisizBina(_Taban):
     daire_sayisi: int = Field(ge=1)
     hasar_olasiligi: float = Field(ge=0, le=1)
     neden: str = "sayac_verisi_yok"  # ör. "sayac_verisi_yok", "sayac_arizali", "abonelik_yok"
+    veri_durumu: Literal["yok"] = "yok"  # #26; veri_yasi_dk yazılmaz
 
     @model_validator(mode="after")
     def _tahmin_yok(self):

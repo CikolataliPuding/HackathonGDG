@@ -76,3 +76,24 @@ def test_bina_iki_listede_olamaz():
     veri["verisiz_binalar"] = [{**_verisiz_bina(), "bina_id": veri["binalar"][0]["bina_id"]}]
     with pytest.raises(ValidationError):
         dogrula("binalar.json", veri)
+
+
+def test_veri_durumu_sadece_izinli_degerler():
+    # #26: binada "guncel" | "eski", verisiz binada sadece "yok"
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from modules.ortak.schemas import Bina, VerisizBina
+
+    temel = {"bina_id": "B1", "lat": 39.7, "lon": 39.5, "mahalle": "Kızılay", "daire_sayisi": 4,
+             "kisi_min": 2, "kisi_max": 6, "guven": 0.8, "hasar_olasiligi": 0.35}
+    Bina(**temel, veri_yasi_dk=40, veri_durumu="guncel")
+    Bina(**temel)                                        # eski dosyalarla uyum
+    with _pytest.raises(ValidationError):
+        Bina(**temel, veri_durumu="yok")
+    with _pytest.raises(ValidationError):
+        Bina(**temel, veri_yasi_dk=-5)
+    v = {k: temel[k] for k in ("bina_id", "lat", "lon", "mahalle", "daire_sayisi", "hasar_olasiligi")}
+    assert VerisizBina(**v).veri_durumu == "yok"
+    with _pytest.raises(ValidationError):
+        VerisizBina(**v, veri_durumu="eski")

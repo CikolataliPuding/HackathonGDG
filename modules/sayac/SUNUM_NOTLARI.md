@@ -49,6 +49,13 @@ Seçim kodda otomatik: RF anlamlı biçimde iyi değilse daha basit model kalır
    ayrıca, örneğin ayrı bir sunucuda saklanmalı. Jüriye bundan fazlası söylenmez.
 5. En küçük birim bina. Daire ya da kişi düzeyinde hiçbir şey paylaşılmaz.
 
+## "Sayaç verisi gerçek zamanlı mı?" (jüri sorusu, #26)
+
+Hayır, ve arayüz bunu saklamıyor: her binanın yanında "40 dk önceki veri" yazar. Akıllı sayaçlar
+veriyi gecikmeyle iletir; 60 dakikadan eski veriye dayanan binalar turuncu kenarlıkla ayrı
+işaretlenir (sentetik veride 36 binanın 6'sı). Model deprem gecesini sadece o ana kadar gelmiş
+veriyle tahmin eder. Bu verinin yaşıdır, hayatta kalma süresi değildir.
+
 ## "Veri yoksa gri"
 
 Sayaç verisi olmayan bina (4/40) haritadan düşmez, 0 kişi sayılmaz; gri gösterilir:

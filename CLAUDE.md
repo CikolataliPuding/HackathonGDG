@@ -112,7 +112,9 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
       "kisi_min": 18,
       "kisi_max": 32,
       "guven": 0.80,
-      "hasar_olasiligi": 0.35
+      "hasar_olasiligi": 0.35,
+      "veri_yasi_dk": 40,
+      "veri_durumu": "guncel"
     }
   ],
   "verisiz_binalar": [
@@ -123,7 +125,8 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
       "mahalle": "Kızılay",
       "daire_sayisi": 12,
       "hasar_olasiligi": 0.35,
-      "neden": "sayac_verisi_yok"
+      "neden": "sayac_verisi_yok",
+      "veri_durumu": "yok"
     }
   ]
 }
@@ -132,6 +135,7 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `kisi_min` / `kisi_max`: güven aralığı. Tek bir kesin sayı **yazma**.
 - `verisiz_binalar`: sayaç verisi olmayan binalar ("Veri yoksa gri", Bölüm 5.2.6). Kişi tahmini alanı **yoktur**; `0` da yazılmaz. `neden`: `"sayac_verisi_yok" | "sayac_arizali" | "abonelik_yok"` (gerekirse yenisi eklenebilir). Bir bina iki listede birden bulunmaz. Alan eskiden yoktu; okuyan kod yokluğunu boş liste saymalı.
 - `hasar_olasiligi`: Rol 3'ün `mahalleler.json` dosyasındaki zemin ağırlığından gelir. Rol 2 bunu okuyup binaya kopyalar.
+- `veri_yasi_dk` / `veri_durumu` (#26): tahminin dayandığı son sayaç okumasının deprem anından kaç dakika önce geldiği ve `"guncel" | "eski"` (eşik `config.VERI_ESKI_ESIK_DK`). Bu **verinin yaşıdır, hayatta kalma süresi değildir**; arayüzde "x dk önceki veri" diye gösterilir. Model deprem gecesini sadece o ana kadar gelmiş veriyle tahmin eder. `verisiz_binalar`'da `veri_durumu: "yok"`, `veri_yasi_dk` yazılmaz. İki alan da eski dosyalarla uyum için isteğe bağlıdır.
 - `meta.kilit_bitis`: acil durum kilidinin kendiliğinden kapanacağı saat (Bölüm 5.1.5). Bu saat geçtiyse okuyan taraf binaları **göstermez**; arayüz ayrıca `modules.sayac.kilit.acik_mi()` ile kilidin güncel durumuna bakar.
 - `meta.dogrulama`: modelin sentetik veri üzerindeki doğrulama sonuçları (sunumdaki tek sayı `f1_makro`).
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
@@ -279,6 +283,7 @@ GUVEN_DUZEYI = 0.80
 YUKSEK_DUYARLI_MAHALLELER = ["Atatürk", "İnönü", "Karaağaç", "Kızılay", "Yenimahalle"]
 ZEMIN_AGIRLIGI = {"yuksek": 1.0, "orta": 0.6, "dusuk": 0.3}
 TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağırlıkla ölçeklenir
+VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verinin yaşı, süre tahmini değil)
 ```
 
 ---
