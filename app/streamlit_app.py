@@ -6,6 +6,7 @@ Veri her zaman önce data/shared/'dan, yoksa data/mock/'tan okunur.
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -57,12 +58,54 @@ with sag:
     if st.button("Yenile"):
         st.rerun()
 
+def kilit_suresi_doldu(bina_meta: dict) -> bool:
+    """binalar.json'daki meta.kilit_bitis geçtiyse True (5.1.5: kilit kendiliğinden kapanır)."""
+    bitis = bina_meta.get("kilit_bitis")
+    if not bitis:
+        return False
+    try:
+        return datetime.now() >= datetime.fromisoformat(bitis)
+    except ValueError:
+        return True  # okunamayan bitiş saati: gizlilik için kapalı say
+
+
+def sayac_kilidi():
+    """Rol 2'nin kilit modülü (denetim kaydına yazan tek kapı). Yoksa None."""
+    try:
+        from modules.sayac import kilit
+    except ImportError:
+        return None
+    return kilit
+
+
+def bina_okumasini_kaydet(kilit, kilit_bitis: str | None) -> None:
+    """Bina verisi ekranda gösterildiğinde denetim kaydına bir okuma düşer (5.1.4).
+
+    Arayüz birkaç saniyede bir yenilendiği için her yenilemede değil, oturum ve kilit
+    açılışı başına bir kez kaydedilir.
+    """
+    anahtar = f"bina_okuma_kaydi_{kilit_bitis}"
+    if st.session_state.get(anahtar):
+        return
+    kilit.binalari_oku(kim="Koordinasyon arayüzü", gerekce="Kim nerede? görüntüleme")
+    st.session_state[anahtar] = True
+
+
 binalar_dosyasi = veri["binalar.json"]
-afet_ilani = bool(binalar_dosyasi.get("meta", {}).get("afet_ilani"))
-# Gizlilik: normal günde ya da afet ilanı yokken bina verisi gösterilmez.
-binalar = binalar_dosyasi.get("binalar", []) if (deprem and afet_ilani) else []
+bina_meta = binalar_dosyasi.get("meta", {})
+afet_ilani = bool(bina_meta.get("afet_ilani"))
+kilit_doldu = kilit_suresi_doldu(bina_meta)
+# Gizlilik: normal günde, afet ilanı yokken ya da kilit süresi dolduysa bina verisi gösterilmez.
+bina_goster = deprem and afet_ilani and not kilit_doldu
+kilit = sayac_kilidi() if kaynak["binalar.json"] == "shared" else None
+if bina_goster and kilit is not None:
+    # Gerçek sayaç çıktısı varsa kilidin güncel durumu esas alınır.
+    bina_goster = kilit.acik_mi()
+binalar = binalar_dosyasi.get("binalar", []) if bina_goster else []
 # "Veri yoksa gri" (5.2.6): verisi olmayan bina gizlenmez, gri gösterilir.
-verisiz_binalar = binalar_dosyasi.get("verisiz_binalar", []) if (deprem and afet_ilani) else []
+verisiz_binalar = binalar_dosyasi.get("verisiz_binalar", []) if bina_goster else []
+if (binalar or verisiz_binalar) and kilit is not None:
+    bina_okumasini_kaydet(kilit, bina_meta.get("kilit_bitis"))
 mahalleler = veri["mahalleler.json"].get("mahalleler", [])
 merkezler = veri["merkezler.json"].get("merkezler", [])
 doluluk = {m["merkez_id"]: m for m in veri["merkez_doluluk.json"].get("merkezler", [])}
@@ -132,7 +175,9 @@ with harita_kol:
 with panel_kol:
     t1, t2, t3, t4, t5 = st.tabs(["Kim nerede?", "Risk", "Merkezler", "Denetim kaydı", "Kamera"])
     with t1:
-        if not (binalar or verisiz_binalar):
+        if deprem and afet_ilani and not bina_goster:
+            st.info("Kilit kapandı: bina düzeyinde doluluk tahmini artık paylaşılmıyor.")
+        elif not (binalar or verisiz_binalar):
             st.info("Afet ilanı yok: bina düzeyinde doluluk tahmini paylaşılmıyor.")
         else:
             st.write(f"**{len(binalar)}** binada tahmin var, **{len(verisiz_binalar)}** binada veri yok.")
@@ -158,7 +203,12 @@ with panel_kol:
         for u in atamalar.get("uyarilar", []):
             st.warning(u)
     with t4:
-        st.dataframe(pd.DataFrame(veri["denetim_kaydi.json"].get("kayitlar", [])), hide_index=True)
+        st.caption("Kayıtlara sadece ekleme yapılır. Bina verisini ekranda görmek de bir okuma olarak kaydedilir.")
+        kayitlar = pd.DataFrame(veri["denetim_kaydi.json"].get("kayitlar", []))
+        if "ozet" in kayitlar:
+            # Zincir özeti uzun bir sha256; ekranda ilk 8 karakteri yeter.
+            kayitlar["ozet"] = kayitlar["ozet"].map(lambda o: f"{o[:8]}…" if isinstance(o, str) else o)
+        st.dataframe(kayitlar, hide_index=True)
     with t5:
         st.caption("Kamera görüntüsü cihazda işlenir; sunucuya yalnızca bu sayılar gelir.")
         st.json(veri["merkez_doluluk.json"])

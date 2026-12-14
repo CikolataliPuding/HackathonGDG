@@ -9,6 +9,7 @@ networkx
 opencv-python
 mediapipe
 ultralytics
+lap>=0.5.12
 pulp
 pydantic>=2
 requests
