@@ -18,8 +18,8 @@ jobs:
         with:
           python-version: "3.11"
       # Ağır paketler (mediapipe, ultralytics, osmnx) bilerek kurulmuyor;
-      # testler sadece şemaları ve mock dosyaları kontrol ediyor.
-      - run: pip install pydantic pytest ruff
+      # pandas, numpy, scikit-learn hafif: Rol 2 model testleri için kuruluyor.
+      - run: pip install pydantic pytest ruff pandas numpy scikit-learn
       - name: Lint
         run: ruff check .
       - name: Sözleşme testleri
