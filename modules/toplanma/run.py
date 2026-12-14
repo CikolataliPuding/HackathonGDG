@@ -21,6 +21,7 @@ from modules.ortak.io import meta, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
 from modules.toplanma import osm, risk, sabitler, zemin
 from modules.toplanma.atama import ata
+from modules.toplanma.atama_optimal import ata_optimal
 from modules.toplanma.merkezler import merkezleri_hazirla
 
 
@@ -99,8 +100,10 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     doluluk_veri, doluluk_kaynagi = oku_json("merkez_doluluk.json")
     doluluk = {d["merkez_id"]: d["iceride"] for d in doluluk_veri.get("merkezler", [])}
 
-    # 3) Atama
-    atamalar, uyarilar = ata(mahalleler, merkezler, doluluk)
+    # 3) Atama: optimal (PuLP) dene, olmazsa açgözlü
+    sonuc = ata_optimal(mahalleler, merkezler, doluluk) if sabitler.ATAMA_YONTEMI == "optimal" else None
+    atama_yontemi = "optimal" if sonuc is not None else "acgozlu"
+    atamalar, uyarilar = sonuc if sonuc is not None else ata(mahalleler, merkezler, doluluk)
     # "Veri yoksa gri": verisiz binası olan mahalleler en üstte, ayrıca belirtilir.
     veri_yok_uyarilari = [
         f"{m['mahalle']}: {m['verisiz_bina_sayisi']} binada veri yok "
@@ -117,7 +120,7 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     )
     kaynaklar = {
         "mahalle_konum": mahalle_kaynagi, "merkezler": merkez_kaynagi,
-        "nufus": nufus_kaynagi, "doluluk": doluluk_kaynagi,
+        "nufus": nufus_kaynagi, "doluluk": doluluk_kaynagi, "atama_yontemi": atama_yontemi,
     }
     ortak_meta = {"sentetik": sentetik, "kaynaklar": kaynaklar}
 

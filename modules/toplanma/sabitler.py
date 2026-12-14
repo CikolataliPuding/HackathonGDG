@@ -23,9 +23,17 @@ VARSAYILAN_MAHALLE_NUFUSU = 800
 
 # --- Yaşlı oranı ---------------------------------------------------------------
 # 65 yaş üstü oranı. Mahalle bazında veri yoksa tek bir varsayılan kullanılır.
-# Gerçek değer TÜİK ADNKS (yaş grubu, mahalle) tablosundan doğrulanmalı.
-VARSAYILAN_YASLI_ORANI = 0.11
+# Kaynak: TÜİK, İstatistiklerle Yaşlılar 2025 (Mart 2026) — Türkiye geneli %11,1.
+# Erzincan il ve mahalle değeri bulunamadı; TÜİK ADNKS (yaş grubu, mahalle) tablosundan
+# alınırsa YASLI_ORANI sözlüğüne yazılmalı. Mahalle verisi gelene kadar bütün mahalleler
+# aynı yaşlı oranını taşır, yani kademe farkını sadece zemin/hasar yaratır.
+VARSAYILAN_YASLI_ORANI = 0.111
 YASLI_ORANI = {}                  # örn. {"Kızılay": 0.14}; doldurulursa varsayılanı ezer
+
+# --- Atama yöntemi -------------------------------------------------------------
+# "optimal": PuLP ile toplam mesafeyi en aza indirir (Kritik öncelikli); PuLP yoksa ya da
+# çözücü başarısızsa otomatik olarak "acgozlu"ye düşer. "acgozlu": en yakın boş merkez.
+ATAMA_YONTEMI = "optimal"
 
 # --- Risk puanı ----------------------------------------------------------------
 # Puan = ağırlıklı toplam (her bileşen 0–1'e normalize). Kademe eşikleri tasarım tercihidir.

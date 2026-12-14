@@ -6,13 +6,17 @@ from __future__ import annotations
 
 from modules.toplanma import sabitler
 
+# Formülün geçerlilik sınırları (Kanada/ABD 2001 rüzgâr soğuğu indeksi)
+RS_MAKS_SICAKLIK_C = 10.0
+RS_MIN_RUZGAR_KMH = 4.8
+
 
 def ruzgar_sogugu_c(sicaklik_c: float, ruzgar_kmh: float) -> float:
     """Rüzgâr soğuğu indeksi (Kanada/ABD 2001 ortak formülü, °C ve km/sa).
 
     Formül yalnızca T <= 10 °C ve V > 4.8 km/sa için tanımlı; dışında hava sıcaklığı döner.
     """
-    if sicaklik_c > 10 or ruzgar_kmh <= 4.8:
+    if sicaklik_c > RS_MAKS_SICAKLIK_C or ruzgar_kmh <= RS_MIN_RUZGAR_KMH:
         return float(sicaklik_c)
     v = ruzgar_kmh**0.16
     return 13.12 + 0.6215 * sicaklik_c - 11.37 * v + 0.3965 * sicaklik_c * v

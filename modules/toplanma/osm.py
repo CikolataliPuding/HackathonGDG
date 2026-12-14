@@ -13,6 +13,10 @@ import config
 from modules.ortak.io import CACHE_DIR
 from modules.toplanma import sabitler
 
+# OSM çekiminde beklenen hatalar: ağ/zaman aşımı (requests -> OSError), boş sonuç (osmnx ->
+# ValueError türevi), paket yok (ImportError), beklenmeyen kolon (KeyError).
+OSM_HATALARI = (OSError, ValueError, RuntimeError, ImportError, KeyError)
+
 MAHALLE_CACHE = CACHE_DIR / "osm_mahalleler.json"
 MERKEZ_CACHE = CACHE_DIR / "osm_merkezler.json"
 
@@ -57,7 +61,7 @@ def mahalleleri_cek(yenile: bool = False) -> list[dict] | None:
     try:
         print("[toplanma] OSM'den mahalleler çekiliyor...")
         gdf = _ozellikleri_cek({"place": ["neighbourhood", "quarter", "suburb"]})
-    except Exception as hata:  # ağ, zaman aşımı, sonuç yok...
+    except OSM_HATALARI as hata:
         print(f"[toplanma] OSM mahalle çekimi başarısız: {hata}")
         return None
 
@@ -115,7 +119,7 @@ def merkezleri_cek(yenile: bool = False) -> list[dict] | None:
             "leisure": ["sports_centre", "sports_hall"],
         })
         projeksiyonlu = ox.projection.project_gdf(gdf)  # alan için metre cinsinden koordinat
-    except Exception as hata:
+    except OSM_HATALARI as hata:
         print(f"[toplanma] OSM merkez çekimi başarısız: {hata}")
         return None
 

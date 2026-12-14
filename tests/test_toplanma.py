@@ -178,3 +178,47 @@ def test_run_veri_yok_uyarisi(monkeypatch):
     assert any("binada veri yok" in u and "0 sayılmadı" in u for u in uyarilar)
     kizilay = next(m for m in yazilan["mahalleler.json"]["mahalleler"] if m["mahalle"] == "Kızılay")
     assert kizilay["verisiz_bina_sayisi"] >= 1
+
+
+# --- optimal atama (PuLP varsa) ----------------------------------------------
+def _toplam_km(atamalar):
+    return sum(a["kisi"] * a["mesafe_m"] for a in atamalar) / 1000
+
+
+def test_optimal_acgozluden_kisa_ve_kritigi_korur():
+    pytest.importorskip("pulp")
+    from modules.toplanma.atama_optimal import ata_optimal
+
+    # A ile B ikisi de M1'e yakın; A önce gelirse açgözlü M1'i doldurur, B uzak M2'ye gider.
+    # Optimal, M1'i M1'e çok daha yakın olan B'ye bırakıp A'yı biraz uzağa gönderir.
+    merkezler = [_merkez("M1", 39.750, 39.490, 100), _merkez("M2", 39.750, 39.530, 1000)]
+    mah = [_mahalle("A", "Kritik", 90, lat=39.750, lon=39.505, puan=0.9),
+           _mahalle("B", "Kritik", 90, lat=39.750, lon=39.480, puan=0.5)]
+    acgozlu, _ = atama.ata(mah, merkezler, {})
+    optimal, uyarilar = ata_optimal(mah, merkezler, {})
+    assert sum(a["kisi"] for a in optimal) == 180  # herkes yerleşti
+    assert _toplam_km(optimal) < _toplam_km(acgozlu)
+    assert not any("yer kalmadı" in u for u in uyarilar)
+
+
+def test_optimal_once_kritigi_yerlestirir():
+    pytest.importorskip("pulp")
+    from modules.toplanma.atama_optimal import ata_optimal
+
+    merkezler = [_merkez("M1", 39.751, 39.49, 100)]  # 90 yer
+    mah = [_mahalle("Orta", "Orta", 80, lat=39.7505), _mahalle("Kritik", "Kritik", 80, lat=39.70)]
+    optimal, uyarilar = ata_optimal(mah, merkezler, {})
+    assert {a["mahalle"]: a["kisi"] for a in optimal}["Kritik"] == 80  # uzak olsa da önce Kritik
+    assert any("Orta: 70 kişi" in u for u in uyarilar)
+
+
+def test_pulp_yoksa_none_doner(monkeypatch):
+    import builtins
+
+    from modules.toplanma.atama_optimal import ata_optimal
+
+    gercek_import = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__",
+                        lambda ad, *a, **k: (_ for _ in ()).throw(ImportError()) if ad == "pulp" else
+                        gercek_import(ad, *a, **k))
+    assert ata_optimal([_mahalle("A", "Kritik", 10)], [_merkez("M1", 39.75, 39.49, 100)], {}) is None
