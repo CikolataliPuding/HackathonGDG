@@ -24,7 +24,7 @@
   "merkezler": [
     {
       "merkez_id": "M01",
-      "ad": "Örnek İlkokulu",
+      "ad": "Mehmet A.E.-27 Mayıs İlkokulu",
       "kisi": 212,
       "kapasite": 300,
       "doluluk_orani": 0.707,
@@ -90,7 +90,7 @@
         "gida_kcal_gun": 84000,
         "battaniye_adet": 80,
         "soba_adet": 2,
-        "jenerator_adet": 0,
+        "jenerator_adet": 1,
         "gereken_kapali_alan_m2": 180.0
       }
     }
@@ -100,7 +100,7 @@
     "gida_kcal_gun": 1020600,
     "battaniye_adet": 972,
     "soba_adet": 21,
-    "jenerator_adet": 1,
+    "jenerator_adet": 2,
     "gereken_kapali_alan_m2": 2187.0
   }
 }
