@@ -20,3 +20,12 @@ ARAYUZ_YENILEME_SN = 5
 
 # Harita altlığı (modules/ortak/harita_verisi.py): demo bölgesi, (güney, batı, kuzey, doğu)
 HARITA_SINIRI = (39.738, 39.476, 39.762, 39.508)
+
+# Bağımlılık grafı senaryosu (issue #27, modules/toplanma/bagimlilik.py).
+# GERÇEK KESİNTİ VERİSİ DEĞİL: demo için senaryo varsayımı; çıktıda ve sunumda "senaryo" diye anılır.
+# Gaz: sismik vanaların sarsıntının en şiddetli olduğu (zemin duyarlılığı yüksek) mahallelerde kapandığı varsayılır.
+GAZ_KESIK_MAHALLELER = list(YUKSEK_DUYARLI_MAHALLELER)
+ELEKTRIK_KESIK_MAHALLELER = ["Kızılay", "Atatürk"]
+ERISIMI_KAPALI_MERKEZLER = ["M03"]          # merkeze giden yol enkaz ya da kar nedeniyle kapalı
+ELEKTRIGE_BAGIMLI_ISITMA = ["okul", "cami", "spor_salonu"]   # kalorifer pompası/kombisi elektrikle çalışır
+GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına eklenir (ısınma yok etkisi)

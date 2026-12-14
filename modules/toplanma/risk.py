@@ -4,6 +4,7 @@ DÜRÜSTLÜK (CLAUDE.md 5.2.1): Hayatta kalma süresi (dakika) üretilmez, sadec
 """
 from __future__ import annotations
 
+import config
 from modules.toplanma import sabitler
 
 # Formülün geçerlilik sınırları (Kanada/ABD 2001 rüzgâr soğuğu indeksi)
@@ -37,10 +38,11 @@ def _sinirla(x: float) -> float:
 
 
 def risk_puani(ruzgar_sogugu: float, yasli: float, hasar_olasiligi: float, taban_hasar: float,
-               yasli_dahil: bool = True) -> float:
+               yasli_dahil: bool = True, gaz_var: bool = True) -> float:
     """0–1 arası ağırlıklı puan. Her bileşen kendi tavanına göre 0–1'e normalize edilir.
 
     yasli_dahil=False ise yaşlı bileşeninin ağırlığı sıfırlanır, kalanlar toplamı 1 olacak şekilde ölçeklenir.
+    gaz_var=False ise (bağımlılık grafı, #27) binalarda ısınma yoktur: puana config.GAZ_KESIK_RISK_EK eklenir.
     """
     w = dict(sabitler.RISK_AGIRLIK)
     if not yasli_dahil:
@@ -49,7 +51,10 @@ def risk_puani(ruzgar_sogugu: float, yasli: float, hasar_olasiligi: float, taban
     soguk = _sinirla(ruzgar_sogugu / sabitler.SOGUK_TAVAN_C)  # ikisi de negatif -> pozitif oran
     yasli_n = _sinirla(yasli / sabitler.YASLI_TAVAN)
     hasar_n = _sinirla(hasar_olasiligi / taban_hasar) if taban_hasar else 0.0
-    return (w["soguk"] * soguk + w["yasli"] * yasli_n + w["hasar"] * hasar_n) / toplam
+    puan = (w["soguk"] * soguk + w["yasli"] * yasli_n + w["hasar"] * hasar_n) / toplam
+    if not gaz_var:
+        puan += config.GAZ_KESIK_RISK_EK
+    return _sinirla(puan)
 
 
 def kademe(puan: float) -> str:
