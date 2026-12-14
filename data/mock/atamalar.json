@@ -10,16 +10,16 @@
       "risk_kademesi": "Kritik",
       "merkez_id": "M01",
       "kisi": 120,
-      "mesafe_m": 1672,
-      "zemin_cezali_maliyet": 2508
+      "mesafe_m": 1208,
+      "zemin_cezali_maliyet": 1812
     },
     {
       "mahalle": "Atatürk",
       "risk_kademesi": "Kritik",
       "merkez_id": "M01",
       "kisi": 60,
-      "mesafe_m": 813,
-      "zemin_cezali_maliyet": 1220
+      "mesafe_m": 1000,
+      "zemin_cezali_maliyet": 1500
     },
     {
       "mahalle": "İnönü",

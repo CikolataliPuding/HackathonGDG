@@ -37,7 +37,9 @@ VERI_ESKI_ESIK_DK = 60
 # GERÇEK KESİNTİ VERİSİ DEĞİL: demo için senaryo varsayımı; çıktıda ve sunumda "senaryo" diye anılır.
 # Gaz: sismik vanaların sarsıntının en şiddetli olduğu (zemin duyarlılığı yüksek) mahallelerde kapandığı varsayılır.
 GAZ_KESIK_MAHALLELER = list(YUKSEK_DUYARLI_MAHALLELER)
-ELEKTRIK_KESIK_MAHALLELER = ["Kızılay", "Atatürk"]
+# Yenimahalle (#41): kameranın saydığı 27 Mayıs İlkokulu burada. Senaryoda elektriği kesik ki demo, kameranın
+# saydığı merkezin jeneratör ihtiyacını da göstersin (eski sahte M01'in senaryodaki rolü korunur).
+ELEKTRIK_KESIK_MAHALLELER = ["Kızılay", "Atatürk", "Yenimahalle"]
 ERISIMI_KAPALI_MERKEZLER = ["M03"]          # merkeze giden yol enkaz ya da kar nedeniyle kapalı
 ELEKTRIGE_BAGIMLI_ISITMA = ["okul", "cami", "spor_salonu"]   # kalorifer pompası/kombisi elektrikle çalışır
 GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına eklenir (ısınma yok etkisi)
