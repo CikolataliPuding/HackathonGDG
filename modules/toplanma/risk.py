@@ -1,0 +1,43 @@
+"""Mahalle soğuk riski: rüzgâr soğuğu + yaşlı oranı + zemin kaynaklı hasar olasılığı -> kademe.
+
+DÜRÜSTLÜK (CLAUDE.md 5.2.1): Hayatta kalma süresi (dakika) üretilmez, sadece kademe.
+"""
+from __future__ import annotations
+
+from modules.toplanma import sabitler
+
+
+def ruzgar_sogugu_c(sicaklik_c: float, ruzgar_kmh: float) -> float:
+    """Rüzgâr soğuğu indeksi (Kanada/ABD 2001 ortak formülü, °C ve km/sa).
+
+    Formül yalnızca T <= 10 °C ve V > 4.8 km/sa için tanımlı; dışında hava sıcaklığı döner.
+    """
+    if sicaklik_c > 10 or ruzgar_kmh <= 4.8:
+        return float(sicaklik_c)
+    v = ruzgar_kmh**0.16
+    return 13.12 + 0.6215 * sicaklik_c - 11.37 * v + 0.3965 * sicaklik_c * v
+
+
+def yasli_orani(mahalle: str) -> float:
+    return sabitler.YASLI_ORANI.get(mahalle, sabitler.VARSAYILAN_YASLI_ORANI)
+
+
+def _sinirla(x: float) -> float:
+    return max(0.0, min(1.0, x))
+
+
+def risk_puani(ruzgar_sogugu: float, yasli: float, hasar_olasiligi: float, taban_hasar: float) -> float:
+    """0–1 arası ağırlıklı puan. Her bileşen kendi tavanına göre 0–1'e normalize edilir."""
+    soguk = _sinirla(ruzgar_sogugu / sabitler.SOGUK_TAVAN_C)  # ikisi de negatif -> pozitif oran
+    yasli_n = _sinirla(yasli / sabitler.YASLI_TAVAN)
+    hasar_n = _sinirla(hasar_olasiligi / taban_hasar) if taban_hasar else 0.0
+    w = sabitler.RISK_AGIRLIK
+    return w["soguk"] * soguk + w["yasli"] * yasli_n + w["hasar"] * hasar_n
+
+
+def kademe(puan: float) -> str:
+    if puan >= sabitler.KRITIK_ESIK:
+        return "Kritik"
+    if puan >= sabitler.YUKSEK_ESIK:
+        return "Yüksek"
+    return "Orta"
