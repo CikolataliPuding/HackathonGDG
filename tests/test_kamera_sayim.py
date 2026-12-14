@@ -198,3 +198,125 @@ def test_predict_yedeginde_taban_guven_kullanilir(sayac):
     sayac._model = _SahteModel([(10, 10, 110, 300, 0.40, None)])
     sayac._tespit(KARE)
     assert sayac._model.cagrilar == [("predict", sayim.TESPIT_TABAN_CONF)]
+
+
+# --- Geçiş anında kimlik değişirse (kutu bozuldu, ByteTrack yeni ID verdi) geçiş kaybolmamalı ---------
+
+
+def test_gecis_aninda_kimlik_degisirse_gecis_sayilir(sayac, monkeypatch):
+    # #1 solda ve çizgiye yaklaşıyor; çizgiyi geçerken kutu bozuluyor ve sağda #2 olarak çıkıyor.
+    cikti = _turlar(sayac, monkeypatch, [[(SOL, 0.9, 1)], [(260, 0.9, 1)], [(380, 0.9, 2)]])
+    assert cikti[-1][0]["giren_toplam"] == 1, "kimlik değişse de geçiş sayılmalı"
+    assert cikti[-1][1][0].neden is None, "devralan kutu yeşil kalmalı"
+
+
+def test_kimlik_birkac_tur_kaybolup_degisirse_de_sayilir(sayac, monkeypatch):
+    turlar = [[(SOL, 0.9, 1)], [(260, 0.9, 1)], [], [], [(380, 0.9, 5)]]
+    assert _turlar(sayac, monkeypatch, turlar)[-1][0]["giren_toplam"] == 1
+
+
+def test_devralan_iz_onayini_da_alir(sayac, monkeypatch):
+    # Yeni kimliğin güveni düşük (yana dönük); onaylı izi devraldığı için gri olmamalı.
+    cikti = _turlar(sayac, monkeypatch, [[(260, 0.9, 1)], [(380, 0.30, 2)]])
+    assert cikti[-1][1][0].neden is None
+    assert cikti[-1][0]["giren_toplam"] == 1
+
+
+def test_hala_gorunen_iz_devredilmez(sayac, monkeypatch):
+    # Yan yana iki kişi: #1 görünmeye devam ederken sağda #2 belirir; #2 #1'in yerine geçmemeli.
+    cikti = _turlar(sayac, monkeypatch, [[(260, 0.9, 1)], [(260, 0.9, 1), (380, 0.9, 2)]])
+    assert cikti[-1][0]["giren_toplam"] == 0
+
+
+def test_uzakta_beliren_yeni_kimlik_devralmaz(sayac, monkeypatch):
+    # #1 solda kayboldu, sağ kenarda başka biri belirdi: aynı kişi değil.
+    cikti = _turlar(sayac, monkeypatch, [[(SOL, 0.9, 1)], [(SAG, 0.9, 2)]])
+    assert cikti[-1][0]["giren_toplam"] == 0
+
+
+def test_cok_once_kaybolan_iz_devredilmez(sayac, monkeypatch):
+    bekleme = max(sayim.DEVRALMA_TUR, sayim.DEVRALMA_KARSI_TUR) + 1
+    turlar = [[(260, 0.9, 1)]] + [[]] * bekleme + [[(380, 0.9, 2)]]
+    assert _turlar(sayac, monkeypatch, turlar)[-1][0]["giren_toplam"] == 0
+
+
+def test_bir_kayip_iz_tek_yeni_kimlige_devredilir(sayac, monkeypatch):
+    # #1 kayboldu; yakınında iki yeni kimlik çıktı: sadece biri devralır, giriş bir kez sayılır.
+    cikti = _turlar(sayac, monkeypatch, [[(260, 0.9, 1)], [(380, 0.9, 2), (390, 0.9, 3)]])
+    assert cikti[-1][0]["giren_toplam"] == 1
+
+
+# --- Tanı kaydı (doğruluk testi): her sayımın nedeni kaydedilir, sadece sayılar ----------------------
+
+
+def test_izleme_kapaliyken_kayit_tutulmaz(sayac, monkeypatch):
+    _turlar(sayac, monkeypatch, [[(SOL, 0.9, 1)], [(SAG, 0.9, 1)]])
+    assert sayac.izleme is None
+
+
+def test_izleme_sayim_ve_devralmayi_kaydeder(sayac, monkeypatch):
+    sayac.izleme = []
+    _turlar(sayac, monkeypatch, [[(SOL, 0.9, 1)], [(260, 0.9, 1)], [(380, 0.9, 2)]])
+    assert len(sayac.izleme) == 3, "her tespit turu bir kayıt"
+    son = sayac.izleme[-1]
+    assert son["olaylar"][0][:3] == ["devralma", 1, 2]
+    assert son["olaylar"][1][:3] == ["sayim", 2, "giren"]
+    kimlik, guven, cx, cy, gen, yuk, taraf, neden = son["kutular"][0]
+    assert (kimlik, cx, gen, yuk, taraf, neden) == (2, 380, 100, 220, 1, None)
+    for tur in sayac.izleme:  # sadece sayılar ve kısa etiketler
+        assert set(tur) == {"t", "kutular", "olaylar"}
+
+
+# --- Devralma mesafesi kayıp kalınan süreyle büyür (gerçek iz kaydından: dizüstünde ~3 tespit turu/sn) ---
+
+
+def test_hizli_cikista_iki_tur_kaybolup_uzakta_cikan_kisi_sayilir(sayac, monkeypatch):
+    # 17:45 iz kaydı: #9 sağda x=516; 2 tur hiç kutu yok; sol tarafta #12 olarak x=267'de çıkıyor (249 px).
+    # Sabit %20 (128 px) sınırı bu çıkışı kaçırıyor, içeride +1 kalıyordu.
+    turlar = [[(SOL, 0.9, 9)], [(516, 0.9, 9)], [], [], [(267, 0.6, 12)]]
+    cikti = _turlar(sayac, monkeypatch, turlar)
+    assert (cikti[-1][0]["giren_toplam"], cikti[-1][0]["cikan_toplam"], cikti[-1][0]["iceride"]) == (1, 1, 0)
+
+
+def test_tek_turda_cok_uzakta_beliren_devralmaz(sayac, monkeypatch):
+    # Bir turda %20'den fazla yer değiştiren "aynı kişi" değildir.
+    cikti = _turlar(sayac, monkeypatch, [[(200, 0.9, 1)], [(200 + 140, 0.9, 2)]])
+    assert cikti[-1][0]["giren_toplam"] == 0
+
+
+def test_karsiya_gecis_cikariminda_hiz_siniri(sayac, monkeypatch):
+    # 2 turda (~0,6 sn) 470 px: yürüyen bir insan için fazla hızlı, aynı kişi değil.
+    turlar = [[(90, 0.9, 1)], [], [(560, 0.9, 2)]]
+    cikti = _turlar(sayac, monkeypatch, turlar)
+    assert cikti[-1][0]["giren_toplam"] == 0
+
+
+# --- Görünmeden karşıya geçiş (17:49 iz kaydı: çıkışta 8 tur hiç kutu yok, kişi ilk kez dışarıda görünüyor) ---
+
+
+def test_gorunmeden_karsiya_gecen_cikis_sayilir(sayac, monkeypatch):
+    # #17 içeride x=540 (kenara değmiyor), 8 tur kutu yok, #20 dışarıda x=172'de beliriyor (368 px).
+    turlar = [[(SOL, 0.9, 17)], [(540, 0.9, 17)]] + [[]] * 8 + [[(172, 0.86, 20)]]
+    son = _turlar(sayac, monkeypatch, turlar)[-1][0]
+    assert (son["giren_toplam"], son["cikan_toplam"], son["iceride"]) == (1, 1, 0)
+
+
+def test_kenardan_kadraji_terk_eden_karsiya_gecmis_sayilmaz(sayac, monkeypatch):
+    # İçeride sağ kenardan çıkan kişi kadrajı terk etmiştir; dışarıda beliren başka biridir.
+    turlar = [[(SOL, 0.9, 1)], [(500, 0.9, 1)], [(600, 0.9, 1)], [], [], [(172, 0.9, 2)]]  # 600±50: sağ kenarda
+    son = _turlar(sayac, monkeypatch, turlar)[-1][0]
+    assert (son["giren_toplam"], son["cikan_toplam"], son["iceride"]) == (1, 0, 1)
+
+
+def test_kenarda_beliren_disaridan_gelmistir(sayac, monkeypatch):
+    # Dışarıda kenara değerek beliren yeni kutu kadraja dışarıdan girmiştir: içerideki kayıp izi devralmaz.
+    turlar = [[(SOL, 0.9, 1)], [(500, 0.9, 1)], [], [], [(40, 0.9, 2)]]  # 40-50 < 0: sol kenarda
+    son = _turlar(sayac, monkeypatch, turlar)[-1][0]
+    assert (son["giren_toplam"], son["cikan_toplam"]) == (1, 0)
+
+
+def test_karsiya_gecis_cikarimi_sure_siniri(sayac, monkeypatch):
+    # Çok uzun süre (DEVRALMA_KARSI_TUR'dan fazla) görünmeyen iz karşıya geçmiş sayılmaz.
+    turlar = [[(SOL, 0.9, 1)], [(500, 0.9, 1)]] + [[]] * (sayim.DEVRALMA_KARSI_TUR + 1) + [[(172, 0.9, 2)]]
+    son = _turlar(sayac, monkeypatch, turlar)[-1][0]
+    assert son["cikan_toplam"] == 0

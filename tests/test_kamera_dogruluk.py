@@ -145,3 +145,11 @@ def test_hic_dogru_yoksa_katsayi_yok_ve_rapor_cokmez():
     s = eslestir(_o((1, G)), [])
     assert s["yon"][G]["gercek_katsayi"] is None
     assert "UYARI" in rapor_metni(s), "az örnek uyarısı yazılmalı"
+
+
+def test_rapora_izleme_ve_tespit_hizi_girer(tmp_path):
+    t = DogrulukTesti(baslangic=100.0)
+    izleme = [{"t": 100.0 + i * 0.25, "kutular": [], "olaylar": []} for i in range(9)]  # 2 sn'de 8 aralık
+    veri = json.loads(open(t.raporla(klasor=tmp_path, izleme=izleme), encoding="utf-8").read())
+    assert veri["meta"]["tespit_hizi_tur_sn"] == 4.0
+    assert veri["izleme"][0]["t"] == 0.0 and veri["izleme"][-1]["t"] == 2.0, "zaman testin başına göre"

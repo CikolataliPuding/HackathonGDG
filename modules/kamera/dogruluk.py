@@ -2,7 +2,7 @@
 
 Yöntem (webcam ile, elle doğru cevap):
 - python -m modules.kamera.run --dogruluk
-- Bir kişi (gözlemci) her GERÇEK geçişte tuşa basar: g = gerçek giriş, c = gerçek çıkış, z = son işareti geri al.
+- Bir kişi (gözlemci) her GERÇEK geçişte tuşa basar: g = gerçek giriş, u = gerçek çıkış, z = son işareti geri al.
 - Sistem kendi saydığı geçişleri zamanıyla kaydeder (giren_toplam / cikan_toplam artışları).
 - Çıkışta iki liste eşleştirilir: aynı yönde ve en fazla PENCERE_SN saniye arayla olan bir çift "doğru" sayılır.
   Eşleşmeyen gerçek geçiş "kaçırılan", eşleşmeyen sayım "fazladan" (ör. çift sayım, yanlış alarm), pencere içinde
@@ -203,15 +203,18 @@ class DogrulukTesti:
     def ekran_notu(self) -> str:
         g = _say(self.gercek)
         return (
-            f"DOĞRULUK TESTİ · g: gerçek giriş, c: gerçek çıkış, z: geri al · "
+            f"DOĞRULUK TESTİ · g: gerçek giriş, u: gerçek çıkış, z: geri al · "
             f"işaretlenen giren {g['giren']}, çıkan {g['cikan']}"
         )
 
     def sonuc(self) -> dict:
         return eslestir(self.gercek, self.sayilan)
 
-    def raporla(self, ek: dict | None = None, klasor=CACHE_DIR) -> str:
-        """Raporu ekrana yazar, data/raw/cache/ altına JSON kaydeder; JSON yolunu döner."""
+    def raporla(self, ek: dict | None = None, klasor=CACHE_DIR, izleme: list[dict] | None = None) -> str:
+        """Raporu ekrana yazar, data/raw/cache/ altına JSON kaydeder; JSON yolunu döner.
+
+        izleme: Sayac.izleme (tur başına kutu özeti ve sayım/devralma olayları); zamanı testin başına göre yazılır.
+        """
         sonuc = self.sonuc()
         print(rapor_metni(sonuc))
         veri = {
@@ -222,6 +225,11 @@ class DogrulukTesti:
                 "sayilan": [o._asdict() for o in self.sayilan],
             },
         }
+        if izleme:
+            sure = izleme[-1]["t"] - izleme[0]["t"]
+            veri["meta"]["tespit_hizi_tur_sn"] = round((len(izleme) - 1) / sure, 1) if sure > 0 else None
+            veri["izleme"] = [{**tur, "t": round(tur["t"] - self.baslangic, 2)} for tur in izleme]
+            print(f"[dogruluk] Tespit hızı: {veri['meta']['tespit_hizi_tur_sn']} tur/sn")
         ad = f"sayim_dogrulugu_{veri['meta']['zaman'].replace(':', '').replace('-', '')}.json"
         yol = yaz_json(ad, veri, klasor=klasor)
         print(f"[dogruluk] Rapor: {yol}")

@@ -24,7 +24,7 @@ Tuşlar: q çıkış, k kişi kutularını aç/kapat.
 
 Sayım doğruluğu testi (modules/kamera/dogruluk.py):
     python -m modules.kamera.run --dogruluk
-    Her gerçek geçişte g (giriş) ya da c (çıkış), yanlış basışı geri almak için z. Çıkışta rapor yazılır.
+    Her gerçek geçişte g (giriş) ya da u (çıkış), yanlış basışı geri almak için z. Çıkışta rapor yazılır.
 """
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ MERKEZLER_DOSYASI = "merkezler.json"
 # toplanma (Rol 3) da seçilen binaya bu kimliği verir. Modüller birbirini import etmez (CLAUDE.md 4).
 VARSAYILAN_MERKEZ = config.KAMERA_MERKEZ_ID
 YAZMA_ARALIGI_SN = 3
+TUS_GIRIS, TUS_CIKIS, TUS_GERI_AL = "g", "u", "z"  # doğruluk testi (--dogruluk) tuşları
 PENCERE_ADI = "AYAZ - isinma merkezi kapisi (q: cikis)"
 
 
@@ -179,7 +180,7 @@ def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--dogruluk",
         action="store_true",
-        help="sayım doğruluğu testi: gerçek geçişleri g/c ile işaretle, çıkışta karşılaştırma raporu",
+        help="sayım doğruluğu testi: gerçek geçişleri g (giriş) / u (çıkış) ile işaretle, çıkışta karşılaştırma raporu",
     )
     return p.parse_args(argv)
 
@@ -227,7 +228,8 @@ def main(argv: list[str] | None = None) -> None:
         from modules.kamera.dogruluk import DogrulukTesti
 
         test = DogrulukTesti(time.monotonic())
-        print("[kamera] DOĞRULUK TESTİ: her gerçek geçişte g (giriş) / c (çıkış), geri almak için z.")
+        sayac.izleme = []  # tanı kaydı: her sayımın nedeni rapora girsin
+        print("[kamera] DOĞRULUK TESTİ: her gerçek geçişte g (giriş) / u (çıkış), geri almak için z.")
 
     sonuc: dict = {}
     veri = doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso())
@@ -269,9 +271,10 @@ def main(argv: list[str] | None = None) -> None:
                 break
             if tus == ord("k"):
                 kutulari_goster = not kutulari_goster
-            if test is not None and tus in (ord("g"), ord("c")):
-                test.gercek_ekle("giren" if tus == ord("g") else "cikan", time.monotonic())
-            if test is not None and tus == ord("z"):
+            harf = chr(tus).lower() if 0 <= tus < 128 else ""  # Caps Lock açıkken de çalışsın
+            if test is not None and harf in (TUS_GIRIS, TUS_CIKIS):
+                test.gercek_ekle("giren" if harf == TUS_GIRIS else "cikan", time.monotonic())
+            if test is not None and harf == TUS_GERI_AL:
                 geri = test.geri_al()
                 print(f"[kamera] Geri alındı: {geri.yon if geri else 'işaret yok'}")
     finally:
@@ -281,7 +284,10 @@ def main(argv: list[str] | None = None) -> None:
             yaz_json(DOSYA_ADI, doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso()))
         print(f"[kamera] Son durum yazıldı: {yol}")
         if test is not None:
-            test.raporla({"merkez_id": merkez_id, "cizgi": arg.cizgi, "yontem": getattr(sayac, "yontem", None)})
+            test.raporla(
+                {"merkez_id": merkez_id, "cizgi": arg.cizgi, "yontem": getattr(sayac, "yontem", None)},
+                izleme=getattr(sayac, "izleme", None),
+            )
 
 
 if __name__ == "__main__":
