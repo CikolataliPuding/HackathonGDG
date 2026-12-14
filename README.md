@@ -28,7 +28,8 @@ AYAZ bu iki şeyi birbirinden ayırır. Normal günde hiçbir doluluk tahmini d�
 2. **Akıllı sayaç.** Model, depremden önceki saatlerin tüketiminden her dairenin dolu olma olasılığını tahmin eder. Akşam aktivitesine bakar, deprem anındaki tüketime tek başına güvenmez: uyuyan dolu ev ile boş ev o an aynı görünür. Bina başına kişi ve aktif hane sayısı tek bir sayı olarak değil, **%80 güven aralığıyla** verilir.
 3. **Apartman girişi kamerası.** Kamera görüntüyü cihazda anonimleştirir, binaya giren ve çıkan kişileri sayar. Sayı düzenli olarak merkeze gönderilir, ama **kilitli alanda** durur ve sadece afet ilanında açılır. Bina başına yalnızca son sayı tutulur.
 
-   ![Webcam ile canlı sayım: çizgiyi geçen kişi sayılıyor, yüzler bulanık, sağda sunucuya giden tek veri sayılar](docs/gorseller/kamera-canli-sayim.jpg)
+   ![Webcam ile canlı sayım: çizgiyi geçen kişi sayılıyor, yüzler bulanık, sağda sunucuya giden tek veri sayılar](<img width="1807" height="564" alt="Screenshot 2026-12-14 201235" src="https://github.com/user-attachments/assets/c3dc2dcd-d4e7-4f9c-8335-ea2b7492447d" />
+)
    <sub>Webcam ile canlı sayım denemesi. Kırmızı çizgiyi geçen kişi giren ya da çıkan olarak sayılır, yüzler cihazda bulanıklaştırılır, sağda sunucuya giden tek veri görünür: sayılar. Arka plandaki kişiler README için ayrıca bulanıklaştırıldı. JSON'daki `merkezler` / `M01`, kameranın ilk sürümündeki dosya biçimidir; apartman kamerası aynı sayıları bina başına kilitli alana yazar.</sub>
 
 4. **Birleşik tahmin.** Sayaç dağılımı ile kamera sayısı olasılıksal olarak birleştirilir. Kameranın hatası, son sıfırlamadan beri geçen kişi sayısıyla büyür. İki kaynak uyuşmazsa birleştirme yapılmaz; ekranda "kamera ve sayaç uyuşmuyor, kontrol edin" uyarısı çıkar. Hiçbir bina sadece kameraya dayanarak aramadan çıkarılmaz.
