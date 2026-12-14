@@ -47,3 +47,32 @@ def test_atomik_yaz_ve_oku(tmp_path):
 def test_oku_json_mocka_duser():
     veri, kaynak = oku_json("merkezler.json")
     assert kaynak in ("shared", "mock") and "meta" in veri
+
+
+def _verisiz_bina():
+    return {"bina_id": "B900", "lat": 39.75, "lon": 39.49, "mahalle": "Kızılay",
+            "daire_sayisi": 8, "hasar_olasiligi": 0.35, "neden": "sayac_verisi_yok"}
+
+
+def test_afet_yokken_verisiz_bina_reddedilir():
+    with open(MOCK_DIR / "binalar_normal_gun.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    veri["verisiz_binalar"] = [_verisiz_bina()]
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", veri)
+
+
+def test_verisiz_binada_kisi_tahmini_reddedilir():
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    veri["verisiz_binalar"] = [{**_verisiz_bina(), "kisi_min": 0}]
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", veri)
+
+
+def test_bina_iki_listede_olamaz():
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    veri["verisiz_binalar"] = [{**_verisiz_bina(), "bina_id": veri["binalar"][0]["bina_id"]}]
+    with pytest.raises(ValidationError):
+        dogrula("binalar.json", veri)

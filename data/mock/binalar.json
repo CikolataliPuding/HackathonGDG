@@ -237,5 +237,43 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21
     }
+  ],
+  "verisiz_binalar": [
+    {
+      "bina_id": "B901",
+      "lat": 39.7495,
+      "lon": 39.494,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 12,
+      "hasar_olasiligi": 0.35,
+      "neden": "sayac_verisi_yok"
+    },
+    {
+      "bina_id": "B902",
+      "lat": 39.7512,
+      "lon": 39.4892,
+      "mahalle": "Atatürk",
+      "daire_sayisi": 6,
+      "hasar_olasiligi": 0.35,
+      "neden": "sayac_arizali"
+    },
+    {
+      "bina_id": "B903",
+      "lat": 39.7432,
+      "lon": 39.5026,
+      "mahalle": "Karaağaç",
+      "daire_sayisi": 10,
+      "hasar_olasiligi": 0.35,
+      "neden": "sayac_verisi_yok"
+    },
+    {
+      "bina_id": "B904",
+      "lat": 39.7598,
+      "lon": 39.4776,
+      "mahalle": "Örnek Mahalle A",
+      "daire_sayisi": 4,
+      "hasar_olasiligi": 0.21,
+      "neden": "abonelik_yok"
+    }
   ]
 }

@@ -48,15 +48,41 @@ class Bina(_Taban):
         return self
 
 
+class VerisizBina(_Taban):
+    """Sayaç verisi olmayan bina ("Veri yoksa gri" ilkesi, 5.2.6).
+
+    Kişi tahmini yoktur; 0 da yazılmaz. Veri yok, insan olmadığı anlamına gelmez.
+    """
+    bina_id: str
+    lat: float
+    lon: float
+    mahalle: str
+    daire_sayisi: int = Field(ge=1)
+    hasar_olasiligi: float = Field(ge=0, le=1)
+    neden: str = "sayac_verisi_yok"  # ör. "sayac_verisi_yok", "sayac_arizali", "abonelik_yok"
+
+    @model_validator(mode="after")
+    def _tahmin_yok(self):
+        yasak = [k for k in (self.model_extra or {}) if k.startswith("kisi") or "daire" in k]
+        if yasak:
+            raise ValueError(f"Verisiz binada kişi tahmini ya da daire alanı olmaz: {yasak}")
+        return self
+
+
 class BinalarDosyasi(_Taban):
     meta: BinalarMeta
     binalar: list[Bina]
+    verisiz_binalar: list[VerisizBina] = []
 
     @model_validator(mode="after")
     def _afet_yoksa_bos(self):
-        # Gizlilik (5.1.2): afet ilanı yoksa liste boş
-        if not self.meta.afet_ilani and self.binalar:
-            raise ValueError("Afet ilanı yokken 'binalar' boş olmalı")
+        # Gizlilik (5.1.2): afet ilanı yoksa iki liste de boş
+        if not self.meta.afet_ilani and (self.binalar or self.verisiz_binalar):
+            raise ValueError("Afet ilanı yokken 'binalar' ve 'verisiz_binalar' boş olmalı")
+        tahminli = {b.bina_id for b in self.binalar}
+        cakisan = tahminli & {b.bina_id for b in self.verisiz_binalar}
+        if cakisan:
+            raise ValueError(f"Bir bina iki listede birden olamaz: {sorted(cakisan)}")
         return self
 
 
