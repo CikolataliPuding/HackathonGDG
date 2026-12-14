@@ -50,15 +50,16 @@ GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına ek
 DOLU_ESIGI = 0.3
 
 # İhtiyaç hesabı (modules/lojistik/ihtiyac.py): merkezdeki kişi sayısı × kişi başı ihtiyaç.
-# DOĞRULANMADI: su, gıda ve kapalı alan değerleri Sphere El Kitabı (2018) asgari standartlarından
-# hatırlanan değerlerdir; el kitabından kontrol edilmeden kesin diye sunulmaz. Battaniye, soba ve
-# jeneratör kuralları ekip varsayımıdır. Kontrol edildiğinde IHTIYAC_KATSAYILARI_DOGRULANDI = True yapılır.
+# Kaynak: Sphere El Kitabı 2018, Türkçe baskı (docs/Sphere-Handbook-2018-Turkish.pdf; sayfalar PDF sayfasıdır).
 IHTIYAC_KISI_BASI = {
-    "su_litre_gun": 15,         # içme + temel hijyen (Sphere'e göre olduğu düşünülen asgari)
-    "gida_kcal_gun": 2100,      # ortalama enerji ihtiyacı (Sphere'e göre olduğu düşünülen)
-    "kapali_alan_m2": 3.5,      # kişi başı kapalı yaşam alanı (Sphere'e göre olduğu düşünülen asgari)
-    "battaniye_adet": 2,        # VARSAYIM: kış gecesi, ısıtma yokken kişi başı iki battaniye
+    "su_litre_gun": 15,         # Sphere s.130: "Kişi başına günlük minimum 15 litre" (içme + evsel hijyen)
+    "gida_kcal_gun": 2100,      # Sphere s.225: "kişi başı günlük 2,100 kCal"
+    "kapali_alan_m2": 4.5,      # Sphere s.286: asgari 3,5 m²; soğuk iklim / kentsel ortamda 4,5–5,5 m² -> alt sınır
+    # Sphere s.291: en az 1; "soğuk iklimlerde ilave battaniye gereklidir" -> 1 + 1 (ilave sayısı varsayım)
+    "battaniye_adet": 2,
 }
-IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: bir soba yaklaşık bu kadar kişilik alanı ısıtır
-IHTIYAC_KATSAYILARI_DOGRULANDI = False
-IHTIYAC_KAYNAK = "Sphere El Kitabı 2018 (su, gıda, kapalı alan; doğrulanmadı) + ekip varsayımı (battaniye, soba)"
+IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: Sphere'de sayı yok (s.292 sadece genel termal konfor)
+IHTIYAC_KATSAYILARI_DOGRULANDI = True   # su, gıda, kapalı alan el kitabından doğrulandı (14 Aralık)
+IHTIYAC_VARSAYIMLAR = ["battaniye_adet: ilave battaniye sayısı (1) ekip varsayımı", "kisi_basina_soba: ekip varsayımı"]
+IHTIYAC_KAYNAK = ("Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286 (soğuk iklim), "
+                  "battaniye s.291; soba ve ilave battaniye ekip varsayımı")

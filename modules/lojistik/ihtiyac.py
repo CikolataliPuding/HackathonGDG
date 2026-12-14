@@ -5,8 +5,8 @@ Yazar: data/shared/ihtiyac.json
 Çalıştırma: python -m modules.lojistik.ihtiyac
 
 Dürüstlük (CLAUDE.md 5.2):
-- Katsayılar config.py'de; doğrulanmadıysa çıktıda meta.katsayilar_dogrulandi = false yazılır ve
-  arayüz/sunum bunları kesin değer gibi göstermez.
+- Katsayılar config.py'de, kaynak sayfalarıyla (Sphere El Kitabı 2018). Ekip varsayımı olanlar
+  meta.varsayimlar'da listelenir; arayüz/sunum onları "varsayım" diye anar.
 - İhtiyaç, merkezde ŞU AN bulunan kişi sayısından hesaplanır; yoldaki ya da gelecek kişileri içermez.
 - Kamerası olmayan merkezlerin sayısı sahte veriden geliyorsa o satır sentetik işaretlenir.
 
@@ -71,6 +71,7 @@ def main() -> None:
             katsayilar=config.IHTIYAC_KISI_BASI | {"kisi_basina_soba": config.IHTIYAC_KISI_BASINA_SOBA},
             katsayi_kaynagi=config.IHTIYAC_KAYNAK,
             katsayilar_dogrulandi=config.IHTIYAC_KATSAYILARI_DOGRULANDI,
+            varsayimlar=config.IHTIYAC_VARSAYIMLAR,
             kaynaklar={"merkezler": mk, "merkez_doluluk": dk},
         ),
         **sonuc,
