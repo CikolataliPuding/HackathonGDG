@@ -4,6 +4,9 @@
 
 **Hackathon durumu, Aralık 2026:** Uçtan uca akış tek bir dizüstünde **internetsiz** çalışıyor: afet ilanı, sayaç tahmini, kamera sayımı, birleştirme, yıkık/sağlam bildirimi ve arayüz. Donanım olmadığı için sayaç ve apartman kamerası verisi **simülasyondur**. Tüketim eğrileri gerçek Londra akıllı sayaç verisinden alınmıştır, webcam ile canlı sayım ise ayrıca çalışıyor. Sistem canlı bir kurumla bağlantılı değildir ve gerçek bir afette kullanılmamıştır. Rol bazlı yeni web arayüzü henüz tamamlanmadı.
 
+![Deprem görünümü: binalar olası kişi aralığına göre renkli, sağda bir binanın sayaç + kamera birleşik tahmini](docs/gorseller/arayuz-deprem.jpg)
+<sub>Deprem görünümü (simülasyon, sentetik veri). Binalar %80 aralığın üst ucuna göre renkli; halkalar sahadan yıkık bildirilen binalar. Sağdaki kartta İnönü'deki 12 daireli binada sayaç 16–32, kamera 29 kişi diyor; birleşik tahmin 27–33 kişi. Uydu görüntüsü: Esri World Imagery · Bina ve yol verisi © OpenStreetMap katkıcıları (ODbL)</sub>
+
 [Nasıl çalışır](#nasıl-çalışır) · [Ekranlar](#ekranlar) · [Mimari](#mimari) · [Doğrulama durumu](#doğrulama-durumu) · [Yerel çalıştırma](#yerel-çalıştırma) · [Gizlilik sınırları](#gizlilik-sınırları) · [Sınırlar](#sınırlar-ve-sonraki-adımlar) · [Proje rehberi (CLAUDE.md)](CLAUDE.md)
 
 ## Sorun
@@ -16,11 +19,18 @@ Bu bilgi akıllı sayaçlarda ve apartman girişlerindeki kameralarda zaten var.
 
 AYAZ bu iki şeyi birbirinden ayırır. Normal günde hiçbir doluluk tahmini dışarı çıkmaz, kamera sayısı kilitli alanda bekler. Afet ilanı sisteme geldiği anda kilit açılır. Her okuma kayda geçer ve kilit iki saat sonra kendiliğinden kapanır.
 
+![Normal gün: Erzincan merkez 3B, kilit kapalı, hiçbir binada kişi verisi yok](docs/gorseller/arayuz-normal-gun.jpg)
+<sub>Normal gün, kilit kapalı: binalar sadece şekil olarak görünür, hiçbir bina için kişi verisi gösterilmez. Uydu görüntüsü: Esri World Imagery · Bina ve yol verisi © OpenStreetMap katkıcıları (ODbL)</sub>
+
 ## Nasıl çalışır
 
-1. **Afet ilanı.** Yetkili kurumun afet ilanı sisteme doğrudan gelir ve kilit kendiliğinden açılır. Bu verinin açılması için tek koşul ilandır. Kilidin açılışı, her okuma ve kapanış SHA-256 zincirli denetim kaydına düşer. Kilit 120 dakika sonra kendiliğinden kapanır. Demoda ilanı arayüzdeki **DEPREM** anahtarı (ilanı kimin verdiğini ve gerekçeyi kayda geçirir) ya da simülasyon akışı verir.
+1. **Otomatik afet ilanı.** Kandilli Rasathanesi'nin (KRDAE) bildirdiği deprem eşiği (M5.0) geçip demo bölgesini etkiliyorsa afet ilanı sisteme doğrudan gider ve kilit onay beklemeden açılır. Açılış denetim kaydına `sistem (Kandilli)` olarak, her okuma ve kapanış da SHA-256 zincirli kayda düşer. Kilit 120 dakika sonra kendiliğinden kapanır. Kandilli erken uyarı değildir; olay çözüldükten dakikalar sonra yayınlanır. Kandilli'ye ulaşılamazsa sahte bir deprem otomatik ilan vermez. Demoda olayı **Deprem simüle et** düğmesi üretir.
 2. **Akıllı sayaç.** Model, depremden önceki saatlerin tüketiminden her dairenin dolu olma olasılığını tahmin eder. Akşam aktivitesine bakar, deprem anındaki tüketime tek başına güvenmez: uyuyan dolu ev ile boş ev o an aynı görünür. Bina başına kişi ve aktif hane sayısı tek bir sayı olarak değil, **%80 güven aralığıyla** verilir.
 3. **Apartman girişi kamerası.** Kamera görüntüyü cihazda anonimleştirir, binaya giren ve çıkan kişileri sayar. Sayı düzenli olarak merkeze gönderilir, ama **kilitli alanda** durur ve sadece afet ilanında açılır. Bina başına yalnızca son sayı tutulur.
+
+   ![Webcam ile canlı sayım: çizgiyi geçen kişi sayılıyor, yüzler bulanık, sağda sunucuya giden tek veri sayılar](docs/gorseller/kamera-canli-sayim.jpg)
+   <sub>Webcam ile canlı sayım denemesi. Kırmızı çizgiyi geçen kişi giren ya da çıkan olarak sayılır, yüzler cihazda bulanıklaştırılır, sağda sunucuya giden tek veri görünür: sayılar. Arka plandaki kişiler README için ayrıca bulanıklaştırıldı. JSON'daki `merkezler` / `M01`, kameranın ilk sürümündeki dosya biçimidir; apartman kamerası aynı sayıları bina başına kilitli alana yazar.</sub>
+
 4. **Birleşik tahmin.** Sayaç dağılımı ile kamera sayısı olasılıksal olarak birleştirilir. Kameranın hatası, son sıfırlamadan beri geçen kişi sayısıyla büyür. İki kaynak uyuşmazsa birleştirme yapılmaz; ekranda "kamera ve sayaç uyuşmuyor, kontrol edin" uyarısı çıkar. Hiçbir bina sadece kameraya dayanarak aramadan çıkarılmaz.
 5. **Yıkık / sağlam bildirimi.** Sistem bina hasarını tahmin etmez; bu bilgi sahadan gelir. Yıkık bildirilen bina listenin en üstüne çıkar ve arama ekibi o binadaki kişi ile aktif hane aralığını görür. Sayaç verisi olmayan bina **gri** görünür ve "veri yok, insan olmadığı anlamına gelmez" notu taşır.
 
@@ -28,7 +38,7 @@ Bu adımların hepsi uygulanmış ve yerelde test edilmiştir. Gerçek bir dağ�
 
 ```mermaid
 flowchart LR
-    AI[Afet ilanı] --> L[Kilit açılır<br/>denetim kaydı]
+    K[Kandilli: deprem<br/>M5.0 ve üstü] -->|otomatik afet ilanı| L[Kilit açılır<br/>denetim kaydı]
     S[Sayaç tüketimi<br/>kişi dağılımı] --> L
     AK[Apartman kamerası<br/>kilitli alan] --> L
     L --> BR[Olasılıksal birleştirme<br/>uyuşmazlık uyarısı]
@@ -42,18 +52,20 @@ flowchart LR
 
 ## Ekranlar
 
-Arayüz Streamlit ile yazılmıştır ve `streamlit run app/streamlit_app.py` ile açılır.
+**Yeni arayüz (3B harita, tek sayfa).** Bu arayüz `taslak/ayaz_deprem_simulasyonu.html` dosyasında; `python taslak/sunucu.py` ile `http://127.0.0.1:8765` adresinde açılır (PR #69).
 
-| Bölüm | Ne gösterir |
+| Görünüm | Ne gösterir |
 |---|---|
-| Üst şerit | **Normal gün / DEPREM** anahtarı (afet ilanı), senaryo saati ve sıcaklığı, gerekiyorsa "Sentetik veri" etiketi |
-| Harita | Binalar ve kişi aralıkları; verisiz binalar gri |
-| Kim nerede? | Bina listesi: sayaç, kamera ve birleşik aralık, kaynak uyumu; kilit kapalıyken boş |
-| Denetim kaydı | Kilidin açılışı, her okuma, kapanış; zincirin sağlam olup olmadığı |
-| Kamera | Bulanık canlı görüntü, sayım ve "sunucuya giden veri" (sadece sayılar) |
-| Sunum modu | Demoyu 6 adımda sırayla açar |
+| Normal gün (3B) | Uydu görüntüsü ve arazi üstünde binalar. Kilit kapalı; binanın üstüne gelince sadece tür ve adres görünür |
+| Deprem | Harita 2B'ye geçer, binalar olası kişi aralığının üst ucuna göre renklenir (0–5, 6–15, 16–30, 31–60, 60+). Verisiz bina gri |
+| Bina kartı | Kişi ve aktif hane aralığı (%80), sayaç verisinin yaşı, kamera sayımı, kaynak uyumu, adres, "Yıkık bildir / Sağlam bildir" |
+| Öncelik | Yıkık bildirilen binalar en üstte; sahadan gelen bildirimleri AFAD doğrular |
+| Denetim kaydı | Kilidin açılışı, her okuma ve bildirim |
+| Üst şerit | Saat, hava, kilit durumu ve kapanış saati, Kandilli bağlantısı, "Simülasyon · sentetik veri" etiketi, sokak arama, "Deprem simüle et" |
 
-Harita internetsiz çalışır: altlık repodaki `data/mock/harita.geojson` dosyasından, Leaflet ise `app/static/` klasöründen yüklenir. Açık bir genel demo adresi yoktur. Rol bazlı yeni web arayüzü henüz geliştiriliyor ([tasarım belgesi](docs/ARAYUZ_TASARIMI.md)). Bu arayüzde koordinasyon ve saha ekibi için ayrı sayfalar, girişli hesaplar, büyük "Yıkık bildir / Sağlam bildir" düğmeleri ve "Deprem simüle et" düğmesi olacak.
+Kişi, sayaç, kamera ve saha verileri bu sayfada tohumlu simülasyondur. Uydu görüntüsü, arazi ve sokak adı fontları internetten gelir; internet yoksa sayfa OSM yol ve binalarıyla açılır.
+
+**Streamlit arayüzü.** `streamlit run app/streamlit_app.py` ile açılır. Bu arayüzde DEPREM anahtarı, harita, "Kim nerede?", "Denetim kaydı" ve "Kamera" panelleri ile 6 adımlı bir sunum modu var. Tamamen internetsiz çalışır: harita altlığı `data/mock/harita.geojson` dosyasından, Leaflet ise `app/static/` klasöründen yüklenir.
 
 ## Mimari
 
@@ -73,12 +85,12 @@ Her dosyanın alanları ve kuralları [CLAUDE.md, Bölüm 4](CLAUDE.md#4-veri-s�
 
 ```mermaid
 sequenceDiagram
-    participant AI as Afet ilanı
+    participant AI as Kandilli
     participant K as Kilit + denetim kaydı
     participant S as Sayaç + kamera
     participant A as Arama ekibi
     participant E as Ekran
-    AI->>K: İlan sisteme gelir
+    AI->>K: M6.8, demo bölgesinde: otomatik afet ilanı
     K->>S: Kilit açık (120 dk), kamera sayısı okunur
     S->>K: Birleşik kişi ve aktif hane aralıkları
     K->>E: Okuma kayda geçer, binalar görünür
@@ -219,9 +231,9 @@ AYAZ bir hackathon prototipidir. Sınırları açıkça şunlardır:
 - **Kamera.** Birleştirmedeki kamera hata katsayıları ve simülatörün kaçırma/çift sayma oranları varsayımdır. Gerçek bir apartman girişinde ölçülmemiştir.
 - **Hasar.** Sistem hangi binanın yıkıldığını tahmin etmez; bu bilgi sahadan bildirilir.
 - **Kesinlik.** Kesin kişi sayısı verilmez, her zaman aralık verilir.
-- **Afet ilanı.** Gerçek bir kurumdan ilan alan bir bağlantı yoktur; demoda ilan arayüzden ya da simülasyondan verilir.
+- **Afet ilanı.** İlan Kandilli eşiğinden otomatik verilir; resmi bir kurum kararıyla bağlantılı değildir. Eşik ve etki yarıçapı varsayımdır.
 
-Üretime geçmeden önce gerekenler: dağıtım şirketi ve AFAD ile veri paylaşım protokolü, afet ilanının sisteme güvenli biçimde ulaştığı bir kanal, KVKK hukuki değerlendirmesi, gerçek etiketli daha büyük bir sınama, sahada kamera doğruluk ölçümü ve güvenlik incelemesi.
+Üretime geçmeden önce gerekenler: dağıtım şirketi ve AFAD ile veri paylaşım protokolü, resmi afet ilanı ile bağlantı, KVKK hukuki değerlendirmesi, gerçek etiketli daha büyük bir sınama, sahada kamera doğruluk ölçümü ve güvenlik incelemesi.
 
 ## Ekip ve hackathon
 
@@ -239,6 +251,7 @@ GDG Erzincan Akıllı Şehir Hackathonu, Aralık 2026. Ekip 4 kişiden oluşuyor
 - Kleiminger W, Beckel C, Santini S (2015). Household occupancy monitoring using electricity meters. *UbiComp*. ECO veri seti, DOI 10.5905/ethz-1007-35, CC BY 4.0.
 - Schaffer M ve ark. (2025). AAU doluluk veri seti, Zenodo 10.5281/zenodo.15180141, CC BY 4.0.
 - Low Carbon London akıllı sayaç verisi, UK Power Networks, London Datastore, CC BY 4.0.
-- Harita verisi © OpenStreetMap katkıcıları (ODbL). Leaflet lisansı: [app/static/LEAFLET_LICENSE](app/static/LEAFLET_LICENSE).
+- Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KRDAE), son depremler listesi.
+- Harita verisi © OpenStreetMap katkıcıları (ODbL). Uydu görüntüsü (yeni arayüz ve README görselleri): Esri World Imagery. Leaflet lisansı: [app/static/LEAFLET_LICENSE](app/static/LEAFLET_LICENSE).
 
 Tam kaynak listesi: [CLAUDE.md, Bölüm 11](CLAUDE.md#11-kaynaklar).
