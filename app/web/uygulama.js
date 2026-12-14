@@ -45,8 +45,11 @@ async function getir(yol, secenek, sorgu) {
   return j;
 }
 const H = () => window.AyazHarita;
+let arazi = null;          // Codex terrain.js (yalnız #arazi bölümünde dış karo ister)
 function bolumeGec(ad) {
+  if (durum.bolum === "arazi" && ad !== "arazi") arazi?.leave?.();
   durum.bolum = ad;
+  if (ad === "arazi") { document.querySelectorAll(".ray a").forEach((a) => a.classList.toggle("aktif", a.dataset.bolum === ad)); lejantCiz(ad); arazi?.start?.(); return; }
   document.querySelectorAll(".ray a").forEach((a) => a.classList.toggle("aktif", a.dataset.bolum === ad));
   lejantCiz(ad);
   H()?.bolumeGec(ad);
@@ -198,6 +201,8 @@ function lejantCiz(ad) {
     isinma: [s({ background: RENK.mavi }, "Merkezde yer var"), s({ background: RENK.sicak }, "%90 ve üstü dolu"),
       s({ "border-top": `2px dashed ${RENK.kritik}`, height: "0" }, "Atama yayı · risk renginde")],
   };
+  ic.arazi = [s({ background: "#6b8f5e" }, "Gerçek arazi (DEM) + Sentinel-2 · ", h("b", {}, "internet gerekir")),
+    s({ border: "1px solid #a9c7de" }, "Dikey ölçek 1× = doğal oran")];
   ic.kilit = ic.kim; ic.denetim = ic.kim; ic.kanit = ic.isinma; ic.yol = ic.giris;
   doldur($("#lejant"), h("h4", {}, "Lejant"), ic[ad] || []);
 }
@@ -275,7 +280,8 @@ async function yenile() {
 (async () => {
   let altlik = null;
   try { altlik = await getir("/api/harita"); } catch (err) { toast("Harita altlığı yüklenemedi: " + err.message); }
-  await H().baslat("harita", { altlik, binaSec });
+  await H().baslat("harita", { altlik, binaSec,
+    onizleme: (harita, dur) => { if (window.araziKur) arazi = window.araziKur(harita, dur); } });
   await yenile();
   bolumeGec("giris");
   setInterval(yenile, YENILEME_MS);

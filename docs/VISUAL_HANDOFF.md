@@ -25,3 +25,11 @@ Yerel taban `origin/rol2-web` kaydı `c5e66f1`. GitHub güncelliği ağ kısıt�
 ## Doğrulama
 
 Playwright Chromium ile 1440 × 900 ve 1920 × 1080 boyutlarında ekran görüntüleri incelendi. Proje HTML/JS/CSS dosyaları, sunucunun ozet() çıktısı ve mock veriler Playwright istek yakalama ile sağlandı. Giriş, zemin, bina, ısınma, kapatmada popup temizliği, azaltılmış hareket ve normal kamera geçişi denendi. Remotion oynat/duraklat ve süre ilerlemesi kontrol edildi. JS hatası görülmedi. Yazılımsal WebGL ekran okuma uyarıları verdi. Yerel TCP erişimi engellendiği için gerçek HTTP bağlantısı, yazan API uçları, fiziksel GPU üzerinde 30 fps ve uçtan uca saha akışı doğrulanmadı.
+
+## 3B arazi ön izlemesi
+
+AYAZ.cmd bağımsız sunucuyu 8618 portunda açar. #arazi sahnesi ön izlemeye özeldir. Alternatif olarak video derlemesinden sonra gorsel dizininde python offline.py ile arazi.html üretilebilir. HTML içindeki temel harita çevrimdışıdır. Arazi için ilk açılışta ağ gerekir.
+
+Ön izleme, arazi seçildiğinde AWS Terrain Tiles (Terrarium) ve EOX Sentinel-2 2016–17 katmanlarını tarayıcıdan ister. Yalnızca karo koordinatları kullanılır. Cache API varsa indirilen karolar yerelde saklanır. Çevrimdışı kapsam garanti edilmez. Dikey ölçek 1× iken doğal oranlar amaçlanır. Daha yüksek değerler görsel abartıdır. İki kaynak da alınamazsa düz yol katmanına dönülür. Sağlayıcı atıfları sayfanın altında kalmalıdır. Operasyon uygulamasında bu dış istekler başlatılmaz.
+
+Playwright ile sabit kodlanmış bir test karosunda arazi motoru, yön, eğim, ölçek, uydu seçimi ve bina ekranına dönüş denendi. Bağlantı hatası ayrıca sınandı. Gerçek Erzincan karolarına bu ortamdan ulaşılamadı.

@@ -20,6 +20,7 @@
 
 <nav class="ray" aria-label="Bölümler">
   <a href="#giris" data-bolum="giris"><i></i><span>Gece</span></a>
+  <a href="#arazi" data-bolum="arazi"><i></i><span>Arazi</span></a>
   <a href="#zemin" data-bolum="zemin"><i></i><span>Zemin</span></a>
   <a href="#kilit" data-bolum="kilit"><i></i><span>Kilit</span></a>
   <a href="#kim" data-bolum="kim"><i></i><span>Kim nerede?</span></a>
@@ -42,6 +43,24 @@
       <div class="kpi"><span>Isınma merkezi</span><strong id="kpiMerkez">4</strong><small id="kpiKapasite">— kişi kapasite</small><em class="rozet gercek">GERÇEK</em></div>
     </div>
     <div class="kaydir-ipucu" aria-hidden="true"><span></span>Kaydır</div>
+  </section>
+
+  <!-- 1b: Codex 3B arazi (yalnız bu bölümde ve internet varken dış karo istenir) -->
+  <section class="bolum" id="arazi" data-kamera="arazi">
+    <article class="kart arazi-kart" id="controls">
+      <header><p class="ust-baslik">00 · Coğrafya</p><h2>Erzincan Ovası</h2><em class="rozet gercek">GERÇEK ARAZİ · İNTERNET</em></header>
+      <p>Gerçek yükseklik modeli ve Sentinel-2 uydu görüntüsüyle ova. Bu bölüm <b>internet gerektirir</b>; bağlantı yoksa
+        harita düz OSM altlığına döner. Sağlayıcılara yalnızca karo koordinatları gider, uygulama verisi gitmez.</p>
+      <div class="status" role="status"><div id="dem"></div><div id="sat"></div></div>
+      <label>Eğim <output id="degrees">61°</output><input id="pitch" type="range" min="0" max="78" value="61"></label>
+      <label>Yön <output id="angle">−29°</output><input id="bearing" type="range" min="-180" max="180" value="-29"></label>
+      <label>Dikey ölçek <output id="mult">1.0×</output><input id="factor" type="range" min="1" max="2.5" step=".1" value="1"></label>
+      <label class="secim"><input type="checkbox" id="photo" checked> Sentinel-2 uydu görüntüsü</label>
+      <small id="readout">İmleci haritada gezdir</small>
+      <div class="arazi-dugmeler"><button type="button" class="dugme" id="valley">Ova / Yenile</button><button type="button" class="dugme" id="city">Merkez</button><button type="button" class="dugme" id="north">Üstten</button></div>
+      <p class="dipnot">Dikey ölçek 1× doğal orandır; daha yüksek değerler görsel abartıdır. DEM: AWS Terrain Tiles / Mapzen ·
+        Uydu: EOxCloudless 2016–17, EOX IT Services GmbH (değiştirilmiş Copernicus Sentinel verisi), CC BY 4.0.</p>
+    </article>
   </section>
 
   <!-- 2 -->
@@ -157,6 +176,7 @@
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="harita.js"></script>
+<script src="gorsel/terrain.js"></script>
 <script src="uygulama.js"></script>
 </body>
 </html>

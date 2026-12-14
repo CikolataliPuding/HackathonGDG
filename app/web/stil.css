@@ -230,3 +230,15 @@ figcaption{font-size:12.5px;color:var(--ayaz-300);margin-bottom:8px}
 .bina-bilgi{font:13px var(--mono);color:#fff!important}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+
+/* Arazi bölümü (Codex terrain.js kontrolleri) */
+.arazi-kart label{margin:10px 0 0}
+.arazi-kart input[type=range]{width:100%;accent-color:var(--sicak);padding:0;border:0;background:none;box-shadow:none}
+.arazi-kart output{float:right;font:12px var(--mono);color:#fff}
+.arazi-kart .secim{display:flex;align-items:center;gap:8px;grid-template-columns:none}
+.arazi-kart .secim input{width:auto;accent-color:var(--sicak)}
+.arazi-kart .status{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.arazi-kart .status div:not(:empty){font:600 11px var(--mono);padding:6px 9px;border-radius:8px;background:rgba(169,199,222,.1);color:var(--ayaz-300)}
+.arazi-kart #readout{display:block;margin-top:10px;font:12px var(--mono);color:#7f9bb3}
+.arazi-dugmeler{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.arazi-dugmeler .dugme{grid-column:auto;padding:10px}
