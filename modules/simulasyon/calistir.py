@@ -29,7 +29,7 @@ def _adimlar(tohum: int, kim: str) -> list[tuple[str, list[str]]]:
     else:
         print("[sim] kamera simülatörü henüz yok (Rol 1, #61): adım atlanıyor, binalar 'kamera_yok' kalır")
     adimlar += [
-        ("Afet ilanı + sayaç modeli", py + ["modules.sayac.run", "--afet", "--izleyicisiz",
+        ("Afet ilanı + sayaç modeli", py + ["modules.sayac.run", "--afet", "--izleyicisiz", "--kaynak", "simulasyon",
                                             "--kim", kim, "--gerekce", "Deprem simülasyonu (demo)"]),
         ("Toplanma ve atama", py + ["modules.toplanma.run", "--cevrimdisi"]),
         ("İhtiyaç hesabı", py + ["modules.lojistik.ihtiyac"]),
