@@ -127,7 +127,9 @@ def main() -> None:
     elif a.kapat:
         kilit.kilidi_kapat(a.kim, a.gerekce)
     yayinla()
-    print(f"[sayac] denetim kaydı zinciri {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'}")
+    r = kilit.dogrulama_raporu()
+    print(f"[sayac] denetim kaydı {'sağlam' if kilit.kaydi_dogrula() else 'BOZUK'} "
+          f"(zincir {'sağlam' if r['zincir'] else 'kırık'}, çapa {r['capa']}, {r['kayit_sayisi']} kayıt)")
     if a.izle or (a.afet and not a.beklemeden):
         izle()
 

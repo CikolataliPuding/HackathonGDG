@@ -11,9 +11,16 @@
   izleyicisi, binalari_oku) dosyayı boşaltır; böylece süresi dolmuş tahmin dışarıda kalmaz.
 
 Denetim kaydı (data/shared/denetim_kaydi.json) SADECE EKLEMELİDİR: bu modülde kayıt silen
-ya da değiştiren bir fonksiyon yoktur. Ayrıca her kayıt bir önceki kaydın özetini taşır
-(`ozet` = sha256(önceki_ozet + kayıt)); biri dosyada bir kaydı silerse ya da değiştirirse
-`kaydi_dogrula()` bunu yakalar.
+ya da değiştiren bir fonksiyon yoktur. Kurcalamaya karşı iki katman (#11):
+
+1. Zincir: her kayıt bir önceki kaydın özetini taşır (`ozet` = sha256(önceki_ozet + kayıt)).
+   Özensiz silme ya da değiştirme zinciri kırar.
+2. Çapa: son özet ve kayıt sayısı ayrı bir dosyada da tutulur (CAPA_DOSYASI). Bir kaydı silip
+   zinciri baştan hesaplayan biri de çapayla uyuşmaz.
+
+Sınır (dürüstlük, CLAUDE.md 5.2): çapa şimdilik aynı makinede duruyor; iki dosyaya birden
+yazabilen biri ikisini de değiştirebilir. Tam koruma için çapanın ayrı bir sunucuda ya da
+bir kez yazılabilir bir depoda tutulması gerekir.
 
 Kilit durumu ve model tahminleri modülün özel deposunda (data/raw/cache/, repoya girmez)
 durur; dışarıya sadece kilit açıkken ve kayıt düşülerek çıkar.
@@ -30,6 +37,7 @@ from modules.ortak.io import CACHE_DIR, SHARED_DIR, meta, yaz_json
 
 KILIT_DOSYASI: Path = CACHE_DIR / "sayac_kilit.json"
 TAHMIN_DOSYASI: Path = CACHE_DIR / "sayac_tahmin.json"
+CAPA_DOSYASI: Path = CACHE_DIR / "sayac_denetim_capa.json"
 DENETIM_KLASORU: Path = SHARED_DIR
 DENETIM_ADI = "denetim_kaydi.json"
 BINALAR_KLASORU: Path = SHARED_DIR
@@ -63,19 +71,43 @@ def _kayit_ekle(islem: str, kim: str, gerekce: str, bina_id: str | None = None,
     kayit["ozet"] = _ozet(onceki, kayit)
     yaz_json(DENETIM_ADI, {"meta": meta("rol2", sentetik=True), "kayitlar": [*kayitlar, kayit]},
              klasor=DENETIM_KLASORU)
+    _capa_yaz(kayit["ozet"], len(kayitlar) + 1)
     return kayit
 
 
-def kaydi_dogrula() -> bool:
-    """Zincir bozulmamışsa True. Silinen ya da değiştirilen kayıt zinciri kırar."""
-    onceki = _BASLANGIC_OZETI
-    for k in _kayitlari_oku():
-        if "ozet" not in k:           # zincir öncesi (eski/elle yazılmış) kayıt
-            return False
-        if k["ozet"] != _ozet(onceki, k):
-            return False
+def _capa_yaz(son_ozet: str, kayit_sayisi: int) -> None:
+    CAPA_DOSYASI.parent.mkdir(parents=True, exist_ok=True)
+    CAPA_DOSYASI.write_text(json.dumps({"son_ozet": son_ozet, "kayit_sayisi": kayit_sayisi}), encoding="utf-8")
+
+
+def dogrulama_raporu() -> dict:
+    """{"zincir": bool, "capa": "uyumlu" | "uyumsuz" | "yok", "kayit_sayisi": int}"""
+    kayitlar = _kayitlari_oku()
+    onceki, zincir = _BASLANGIC_OZETI, True
+    for k in kayitlar:
+        if "ozet" not in k or k["ozet"] != _ozet(onceki, k):   # zincir öncesi ya da bozuk kayıt
+            zincir = False
+            break
         onceki = k["ozet"]
-    return True
+
+    if not CAPA_DOSYASI.exists():
+        capa = "yok"
+    else:
+        c = json.loads(CAPA_DOSYASI.read_text(encoding="utf-8"))
+        son = kayitlar[-1].get("ozet") if kayitlar else None
+        capa = "uyumlu" if (c.get("son_ozet") == son and c.get("kayit_sayisi") == len(kayitlar)) else "uyumsuz"
+    return {"zincir": zincir, "capa": capa, "kayit_sayisi": len(kayitlar)}
+
+
+def kaydi_dogrula() -> bool:
+    """Zincir sağlam VE çapa uyumluysa True. Hiç kayıt yoksa (ve çapa yoksa) True.
+
+    Çapası olmayan dolu kayıt da False sayılır: çapayı silmek kurcalamayı gizlemesin.
+    """
+    r = dogrulama_raporu()
+    if r["kayit_sayisi"] == 0:
+        return r["capa"] in ("yok", "uyumlu")
+    return r["zincir"] and r["capa"] == "uyumlu"
 
 
 # --- Paylaşılan binalar dosyası --------------------------------------------------------

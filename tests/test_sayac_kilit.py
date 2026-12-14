@@ -24,6 +24,7 @@ def gecici_depo(tmp_path, monkeypatch):
     monkeypatch.setattr(kilit, "TAHMIN_DOSYASI", tmp_path / "tahmin.json")
     monkeypatch.setattr(kilit, "DENETIM_KLASORU", tmp_path)
     monkeypatch.setattr(kilit, "BINALAR_KLASORU", tmp_path)
+    monkeypatch.setattr(kilit, "CAPA_DOSYASI", tmp_path / "capa.json")
     kilit.tahminleri_sakla([BINA], [VERISIZ])
     return tmp_path
 
@@ -141,3 +142,37 @@ def test_afet_izleyicisi_sure_dolunca_bosaltir(gecici_depo, monkeypatch):
     monkeypatch.setattr(run.time, "sleep", lambda _: pytest.fail("süre dolmuşken beklememeli"))
     run.izle()
     assert _binalar(gecici_depo)["binalar"] == [] and yayinlar == [1]
+
+
+def _yeniden_zincirle(kayitlar):
+    onceki = kilit._BASLANGIC_OZETI
+    for k in kayitlar:
+        k["ozet"] = kilit._ozet(onceki, k)
+        onceki = k["ozet"]
+    return kayitlar
+
+
+def test_zinciri_bastan_hesaplayan_silme_capayla_yakalanir(gecici_depo):
+    # #11: Ayaz'ın senaryosu — kaydı sil, özetleri baştan hesapla
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma", simdi=T0)
+    kilit.binalari_oku("AFAD", "okuma 2", simdi=T0)
+    yol = gecici_depo / kilit.DENETIM_ADI
+    d = json.loads(yol.read_text(encoding="utf-8"))
+    del d["kayitlar"][1]
+    d["kayitlar"] = _yeniden_zincirle(d["kayitlar"])
+    yol.write_text(json.dumps(d), encoding="utf-8")
+    r = kilit.dogrulama_raporu()
+    assert r["zincir"] is True and r["capa"] == "uyumsuz"
+    assert not kilit.kaydi_dogrula()
+
+
+def test_capayi_silmek_kurcalamayi_gizlemez(gecici_depo):
+    kilit.afet_ilan_et("AFAD", "Afet ilanı", simdi=T0)
+    kilit.CAPA_DOSYASI.unlink()
+    assert kilit.dogrulama_raporu()["capa"] == "yok"
+    assert not kilit.kaydi_dogrula()
+
+
+def test_bos_kayit_gecerli(gecici_depo):
+    assert kilit.kaydi_dogrula()
