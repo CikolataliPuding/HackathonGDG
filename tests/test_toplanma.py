@@ -381,3 +381,17 @@ def test_kamera_merkezi_secilmezse_en_yakin_m01(monkeypatch):
     monkeypatch.setattr(sabitler, "KAMERA_MERKEZI_ADI", None)
     liste, _ = merkezler.merkezleri_hazirla()
     assert liste[0]["merkez_id"] == "M01" and liste[0]["ad"] == "Yakın Okul"
+
+
+
+def test_secilen_demo_binasi_m01_olur(monkeypatch):
+    """Ekibin seçtiği bina (OSM adı 'Mehmet A.E.-27 Mayıs İlkokulu') config'teki kamera kimliğini alır."""
+    import config
+    from modules.toplanma import merkezler
+
+    adaylar = _osm_adaylari() + [{"ad": "Mehmet A.E.-27 Mayıs İlkokulu", "tur": "okul", "lat": 39.79,
+                                  "lon": 39.49, "kapasite": 300, "alan_m2": 0}]
+    monkeypatch.setattr(osm, "merkezleri_cek", lambda yenile=False: adaylar)
+    liste, _ = merkezler.merkezleri_hazirla()
+    kamera = next(m for m in liste if m["merkez_id"] == config.KAMERA_MERKEZ_ID)
+    assert kamera["ad"] == "Mehmet A.E.-27 Mayıs İlkokulu" and kamera["kamera"] is True
