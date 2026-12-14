@@ -1,0 +1,15 @@
+streamlit
+streamlit-folium
+folium
+pandas
+numpy
+scikit-learn
+osmnx
+networkx
+opencv-python
+mediapipe
+ultralytics
+pulp
+pydantic>=2
+requests
+pytest

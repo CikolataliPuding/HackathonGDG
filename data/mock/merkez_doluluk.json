@@ -1,0 +1,9 @@
+{
+  "meta": {"uretici": "rol1", "zaman": "2026-12-14T03:40:02", "kaynak": "sahte", "sentetik": true},
+  "merkezler": [
+    {"merkez_id": "M01", "iceride": 212, "giren_toplam": 240, "cikan_toplam": 28, "guncelleme": "2026-12-14T03:40:02"},
+    {"merkez_id": "M02", "iceride": 138, "giren_toplam": 145, "cikan_toplam": 7, "guncelleme": "2026-12-14T03:40:00"},
+    {"merkez_id": "M03", "iceride": 96, "giren_toplam": 101, "cikan_toplam": 5, "guncelleme": "2026-12-14T03:40:00"},
+    {"merkez_id": "M04", "iceride": 40, "giren_toplam": 42, "cikan_toplam": 2, "guncelleme": "2026-12-14T03:40:00"}
+  ]
+}

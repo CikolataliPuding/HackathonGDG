@@ -1,0 +1,48 @@
+"""data/mock altındaki her dosya Bölüm 4 sözleşmesine uymalı."""
+import json
+
+import pytest
+
+from modules.ortak.io import DOSYALAR, MOCK_DIR, oku_json, yaz_json
+from modules.ortak.schemas import dogrula
+
+
+@pytest.mark.parametrize("ad", DOSYALAR)
+def test_mock_sozlesmeye_uyar(ad):
+    with open(MOCK_DIR / ad, encoding="utf-8") as f:
+        veri = json.load(f)
+    dogrula(ad, veri)
+
+
+def test_normal_gun_binalar_bos():
+    with open(MOCK_DIR / "binalar_normal_gun.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    dogrula("binalar.json", veri)
+    assert veri["binalar"] == []
+
+
+def test_afet_yokken_bina_reddedilir():
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    veri["meta"]["afet_ilani"] = False
+    with pytest.raises(Exception):
+        dogrula("binalar.json", veri)
+
+
+def test_daire_alani_reddedilir():
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    veri["binalar"][0]["daireler"] = [{"no": 1, "dolu": True}]
+    with pytest.raises(Exception):
+        dogrula("binalar.json", veri)
+
+
+def test_atomik_yaz_ve_oku(tmp_path):
+    yaz_json("merkezler.json", {"meta": {"uretici": "test", "zaman": "x"}, "merkezler": []}, klasor=tmp_path)
+    assert json.loads((tmp_path / "merkezler.json").read_text(encoding="utf-8"))["merkezler"] == []
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_oku_json_mocka_duser():
+    veri, kaynak = oku_json("merkezler.json")
+    assert kaynak in ("shared", "mock") and "meta" in veri

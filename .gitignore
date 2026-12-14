@@ -1,0 +1,32 @@
+# Veri: ham veri setleri ve modül çıktıları repoya girmez (CLAUDE.md 5.1)
+data/raw/
+data/shared/
+
+# Kamera görüntüsü asla diske/repoya girmez
+*.mp4
+*.avi
+*.mov
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+!docs/**/*.jpg
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Ortam / gizli
+.env
+
+# Model ağırlıkları
+*.pt
+*.onnx
+
+# Editör
+.vscode/
+.idea/
+.DS_Store

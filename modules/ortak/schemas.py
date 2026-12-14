@@ -1,0 +1,160 @@
+"""Veri sözleşmeleri (CLAUDE.md Bölüm 4).
+
+Kural: alan eklemek serbest (extra="allow"); mevcut alanı silmek ya da yeniden
+adlandırmak yasak. Değişiklik gerekirse bu dosya, data/mock/ ve CLAUDE.md aynı
+committe güncellenir.
+"""
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Taban(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class Meta(_Taban):
+    uretici: str
+    zaman: str
+    sentetik: Optional[bool] = None
+
+
+# 4.1 binalar.json (Rol 2)
+class BinalarMeta(Meta):
+    afet_ilani: bool = False
+
+
+class Bina(_Taban):
+    bina_id: str
+    lat: float
+    lon: float
+    mahalle: str
+    daire_sayisi: int = Field(ge=1)
+    kisi_min: int = Field(ge=0)
+    kisi_max: int = Field(ge=0)
+    guven: float = Field(ge=0, le=1)
+    hasar_olasiligi: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _aralik(self):
+        if self.kisi_min > self.kisi_max:
+            raise ValueError("kisi_min, kisi_max'tan büyük olamaz")
+        # Gizlilik (5.1.3): daire/kişi düzeyinde alan yasak
+        yasak = [k for k in (self.model_extra or {}) if "daire" in k]
+        if yasak:
+            raise ValueError(f"Daire düzeyinde alan yasak: {yasak}")
+        return self
+
+
+class BinalarDosyasi(_Taban):
+    meta: BinalarMeta
+    binalar: list[Bina]
+
+    @model_validator(mode="after")
+    def _afet_yoksa_bos(self):
+        # Gizlilik (5.1.2): afet ilanı yoksa liste boş
+        if not self.meta.afet_ilani and self.binalar:
+            raise ValueError("Afet ilanı yokken 'binalar' boş olmalı")
+        return self
+
+
+# 4.2 denetim_kaydi.json (Rol 2)
+class DenetimKaydi(_Taban):
+    zaman: str
+    kim: str
+    islem: str
+    bina_id: Optional[str] = None
+    gerekce: str
+
+
+class DenetimDosyasi(_Taban):
+    meta: Meta
+    kayitlar: list[DenetimKaydi]
+
+
+# 4.3 mahalleler.json (Rol 3)
+RiskKademesi = Literal["Kritik", "Yüksek", "Orta"]
+
+
+class Mahalle(_Taban):
+    mahalle: str
+    zemin_duyarliligi: Literal["yuksek", "orta", "dusuk"]
+    zemin_agirligi: float
+    hasar_olasiligi: float = Field(ge=0, le=1)
+    yasli_orani: float = Field(ge=0, le=1)
+    ruzgar_sogugu_c: float
+    risk_kademesi: RiskKademesi
+
+    @model_validator(mode="after")
+    def _sure_yok(self):
+        # Dürüstlük (5.2.1): dakika cinsinden süre alanı yok
+        yasak = [k for k in (self.model_extra or {}) if "dakika" in k or k.endswith("_dk")]
+        if yasak:
+            raise ValueError(f"Süre alanı eklenemez: {yasak}")
+        return self
+
+
+class MahallelerDosyasi(_Taban):
+    meta: Meta
+    mahalleler: list[Mahalle]
+
+
+# 4.4 merkezler.json (Rol 3)
+class Merkez(_Taban):
+    merkez_id: str
+    ad: str
+    tur: Literal["okul", "cami", "spor_salonu", "diger"]
+    lat: float
+    lon: float
+    kapasite: int = Field(ge=0)
+
+
+class MerkezlerDosyasi(_Taban):
+    meta: Meta
+    merkezler: list[Merkez]
+
+
+# 4.5 merkez_doluluk.json (Rol 1)
+class MerkezDoluluk(_Taban):
+    merkez_id: str
+    iceride: int = Field(ge=0)
+    giren_toplam: int = Field(ge=0)
+    cikan_toplam: int = Field(ge=0)
+    guncelleme: str
+
+
+class MerkezDolulukDosyasi(_Taban):
+    meta: Meta
+    merkezler: list[MerkezDoluluk]
+
+
+# 4.6 atamalar.json (Rol 3)
+class Atama(_Taban):
+    mahalle: str
+    risk_kademesi: RiskKademesi
+    merkez_id: str
+    kisi: int = Field(ge=0)
+    mesafe_m: float = Field(ge=0)
+
+
+class AtamalarDosyasi(_Taban):
+    meta: Meta
+    atamalar: list[Atama]
+    uyarilar: list[str] = []
+
+
+SEMALAR: dict[str, type[BaseModel]] = {
+    "binalar.json": BinalarDosyasi,
+    "denetim_kaydi.json": DenetimDosyasi,
+    "mahalleler.json": MahallelerDosyasi,
+    "merkezler.json": MerkezlerDosyasi,
+    "merkez_doluluk.json": MerkezDolulukDosyasi,
+    "atamalar.json": AtamalarDosyasi,
+}
+
+
+def dogrula(ad: str, veri: dict) -> BaseModel:
+    """Dosya adına göre şemayı seçip doğrular; hata varsa pydantic.ValidationError."""
+    return SEMALAR[ad].model_validate(veri)

@@ -1,0 +1,135 @@
+"""AYAZ arayüzü (Rol 4).
+
+Çalıştırma: streamlit run app/streamlit_app.py
+Veri her zaman önce data/shared/'dan, yoksa data/mock/'tan okunur.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import folium
+import pandas as pd
+import streamlit as st
+from streamlit_folium import st_folium
+
+import config
+from modules.ortak.io import DOSYALAR, oku_json
+
+RISK_RENK = {"Kritik": "#b91c1c", "Yüksek": "#ea580c", "Orta": "#ca8a04"}
+
+st.set_page_config(page_title="AYAZ", layout="wide")
+
+
+def veriyi_yukle() -> tuple[dict, dict]:
+    veri, kaynak = {}, {}
+    for ad in DOSYALAR:
+        veri[ad], kaynak[ad] = oku_json(ad)
+    return veri, kaynak
+
+
+veri, kaynak = veriyi_yukle()
+
+# --- Üst şerit ---------------------------------------------------------------
+sol, orta, sag = st.columns([2, 3, 2])
+with sol:
+    st.title("AYAZ")
+    deprem = st.toggle("DEPREM", value=True, help="Kapalıyken 'Normal gün': bina düzeyinde veri gösterilmez.")
+with orta:
+    st.metric("Senaryo saati", config.DEPREM_ZAMANI.replace("T", " "))
+    st.caption(f"Hava: {config.HAVA_SICAKLIK_C} °C, rüzgâr {config.HAVA_RUZGAR_KMH} km/sa")
+with sag:
+    sentetik = any(d.get("meta", {}).get("sentetik") for d in veri.values())
+    if sentetik:
+        st.warning("Sentetik veri", icon="⚠️")
+    mock_olanlar = [ad for ad, k in kaynak.items() if k == "mock"]
+    if mock_olanlar:
+        st.caption("Sahte dosyadan okunanlar: " + ", ".join(mock_olanlar))
+    if st.button("Yenile"):
+        st.rerun()
+
+binalar_dosyasi = veri["binalar.json"]
+afet_ilani = bool(binalar_dosyasi.get("meta", {}).get("afet_ilani"))
+# Gizlilik: normal günde ya da afet ilanı yokken bina verisi gösterilmez.
+binalar = binalar_dosyasi.get("binalar", []) if (deprem and afet_ilani) else []
+mahalleler = veri["mahalleler.json"].get("mahalleler", [])
+merkezler = veri["merkezler.json"].get("merkezler", [])
+doluluk = {m["merkez_id"]: m for m in veri["merkez_doluluk.json"].get("merkezler", [])}
+atamalar = veri["atamalar.json"]
+
+# --- Harita ------------------------------------------------------------------
+harita_kol, panel_kol = st.columns([3, 2])
+with harita_kol:
+    katmanlar = st.multiselect(
+        "Katmanlar",
+        ["Mahalle riski", "Binalar", "Merkezler", "Atamalar"],
+        default=["Mahalle riski", "Merkezler", "Atamalar"] + (["Binalar"] if binalar else []),
+    )
+    harita = folium.Map(location=[config.MERKEZ_LAT, config.MERKEZ_LON], zoom_start=14, tiles="OpenStreetMap")
+    mahalle_konum = {m["mahalle"]: (m["lat"], m["lon"]) for m in mahalleler if "lat" in m}
+    merkez_konum = {m["merkez_id"]: (m["lat"], m["lon"]) for m in merkezler}
+
+    if "Mahalle riski" in katmanlar and deprem:
+        for m in mahalleler:
+            if m["mahalle"] not in mahalle_konum:
+                continue
+            folium.Circle(
+                mahalle_konum[m["mahalle"]], radius=350, color=RISK_RENK[m["risk_kademesi"]],
+                fill=True, fill_opacity=0.25,
+                tooltip=(f"{m['mahalle']}: {m['risk_kademesi']} · zemin duyarlılığı ağırlığı "
+                         f"{m['zemin_agirligi']} · rüzgâr soğuğu {m['ruzgar_sogugu_c']} °C"),
+            ).add_to(harita)
+    if "Binalar" in katmanlar:
+        for b in binalar:
+            folium.CircleMarker(
+                (b["lat"], b["lon"]), radius=4, color="#1f2937", fill=True,
+                tooltip=f"{b['bina_id']}: {b['kisi_min']}–{b['kisi_max']} kişi (%{int(b['guven'] * 100)} güven)",
+            ).add_to(harita)
+    if "Merkezler" in katmanlar:
+        for m in merkezler:
+            d = doluluk.get(m["merkez_id"], {})
+            oran = d.get("iceride", 0) / m["kapasite"] if m["kapasite"] else 0
+            renk = "red" if oran >= config.MERKEZ_DOLULUK_ESIGI else "green"
+            folium.Marker(
+                (m["lat"], m["lon"]), icon=folium.Icon(color=renk, icon="home"),
+                tooltip=f"{m['ad']} ({m['merkez_id']}): {d.get('iceride', '?')}/{m['kapasite']}",
+            ).add_to(harita)
+    if "Atamalar" in katmanlar and deprem:
+        for a in atamalar.get("atamalar", []):
+            if a["mahalle"] in mahalle_konum and a["merkez_id"] in merkez_konum:
+                folium.PolyLine(
+                    [mahalle_konum[a["mahalle"]], merkez_konum[a["merkez_id"]]],
+                    color=RISK_RENK[a["risk_kademesi"]], weight=2, dash_array="6",
+                    tooltip=f"{a['mahalle']} → {a['merkez_id']}: {a['kisi']} kişi",
+                ).add_to(harita)
+    st_folium(harita, height=560, use_container_width=True, returned_objects=[])
+
+# --- Yan panel ---------------------------------------------------------------
+with panel_kol:
+    t1, t2, t3, t4, t5 = st.tabs(["Kim nerede?", "Risk", "Merkezler", "Denetim kaydı", "Kamera"])
+    with t1:
+        if not binalar:
+            st.info("Afet ilanı yok: bina düzeyinde doluluk tahmini paylaşılmıyor.")
+        else:
+            df = pd.DataFrame(binalar)
+            df["kişi aralığı"] = df["kisi_min"].astype(str) + "–" + df["kisi_max"].astype(str)
+            st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır.")
+            st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı"]], hide_index=True)
+    with t2:
+        st.caption("Zemin katmanı bina hasar tahmini değil, zemin duyarlılığı ağırlığıdır.")
+        st.dataframe(pd.DataFrame(mahalleler).drop(columns=["lat", "lon"], errors="ignore"), hide_index=True)
+    with t3:
+        for m in merkezler:
+            d = doluluk.get(m["merkez_id"], {})
+            iceride = d.get("iceride", 0)
+            st.write(f"**{m['ad']}** ({m['merkez_id']}) — {iceride}/{m['kapasite']}")
+            st.progress(min(iceride / m["kapasite"], 1.0) if m["kapasite"] else 0.0)
+        for u in atamalar.get("uyarilar", []):
+            st.warning(u)
+    with t4:
+        st.dataframe(pd.DataFrame(veri["denetim_kaydi.json"].get("kayitlar", [])), hide_index=True)
+    with t5:
+        st.caption("Kamera görüntüsü cihazda işlenir; sunucuya yalnızca bu sayılar gelir.")
+        st.json(veri["merkez_doluluk.json"])

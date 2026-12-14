@@ -1,0 +1,7 @@
+{
+  "meta": {"uretici": "rol2", "zaman": "2026-12-14T03:06:40", "sentetik": true},
+  "kayitlar": [
+    {"zaman": "2026-12-14T03:05:12", "kim": "AFAD-Koordinasyon", "islem": "kilit_acildi", "bina_id": null, "gerekce": "Afet ilanı"},
+    {"zaman": "2026-12-14T03:06:40", "kim": "AFAD-Koordinasyon", "islem": "okuma", "bina_id": "B001", "gerekce": "Arama kurtarma önceliklendirme"}
+  ]
+}

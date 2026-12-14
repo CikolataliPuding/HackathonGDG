@@ -1,0 +1,241 @@
+{
+  "meta": {
+    "uretici": "rol2",
+    "zaman": "2026-12-14T03:05:00",
+    "sentetik": true,
+    "afet_ilani": true
+  },
+  "binalar": [
+    {
+      "bina_id": "B001",
+      "lat": 39.74647,
+      "lon": 39.49384,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 16,
+      "kisi_min": 17,
+      "kisi_max": 36,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B002",
+      "lat": 39.74552,
+      "lon": 39.49553,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 4,
+      "kisi_min": 6,
+      "kisi_max": 11,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B003",
+      "lat": 39.74861,
+      "lon": 39.49637,
+      "mahalle": "Kızılay",
+      "daire_sayisi": 4,
+      "kisi_min": 4,
+      "kisi_max": 7,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B004",
+      "lat": 39.75132,
+      "lon": 39.48854,
+      "mahalle": "Atatürk",
+      "daire_sayisi": 16,
+      "kisi_min": 24,
+      "kisi_max": 42,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B005",
+      "lat": 39.75254,
+      "lon": 39.48667,
+      "mahalle": "Atatürk",
+      "daire_sayisi": 4,
+      "kisi_min": 6,
+      "kisi_max": 9,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B006",
+      "lat": 39.75056,
+      "lon": 39.48558,
+      "mahalle": "Atatürk",
+      "daire_sayisi": 6,
+      "kisi_min": 10,
+      "kisi_max": 16,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B007",
+      "lat": 39.74538,
+      "lon": 39.48422,
+      "mahalle": "İnönü",
+      "daire_sayisi": 8,
+      "kisi_min": 11,
+      "kisi_max": 21,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B008",
+      "lat": 39.74477,
+      "lon": 39.48631,
+      "mahalle": "İnönü",
+      "daire_sayisi": 10,
+      "kisi_min": 10,
+      "kisi_max": 19,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B009",
+      "lat": 39.74127,
+      "lon": 39.48237,
+      "mahalle": "İnönü",
+      "daire_sayisi": 8,
+      "kisi_min": 11,
+      "kisi_max": 20,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B010",
+      "lat": 39.7432,
+      "lon": 39.50028,
+      "mahalle": "Karaağaç",
+      "daire_sayisi": 8,
+      "kisi_min": 14,
+      "kisi_max": 24,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B011",
+      "lat": 39.74022,
+      "lon": 39.49926,
+      "mahalle": "Karaağaç",
+      "daire_sayisi": 10,
+      "kisi_min": 15,
+      "kisi_max": 25,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B012",
+      "lat": 39.73843,
+      "lon": 39.50181,
+      "mahalle": "Karaağaç",
+      "daire_sayisi": 8,
+      "kisi_min": 12,
+      "kisi_max": 21,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B013",
+      "lat": 39.75628,
+      "lon": 39.50694,
+      "mahalle": "Yenimahalle",
+      "daire_sayisi": 12,
+      "kisi_min": 18,
+      "kisi_max": 28,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B014",
+      "lat": 39.75595,
+      "lon": 39.50561,
+      "mahalle": "Yenimahalle",
+      "daire_sayisi": 16,
+      "kisi_min": 24,
+      "kisi_max": 38,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B015",
+      "lat": 39.75589,
+      "lon": 39.50261,
+      "mahalle": "Yenimahalle",
+      "daire_sayisi": 4,
+      "kisi_min": 4,
+      "kisi_max": 7,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.35
+    },
+    {
+      "bina_id": "B016",
+      "lat": 39.76231,
+      "lon": 39.47828,
+      "mahalle": "Örnek Mahalle A",
+      "daire_sayisi": 6,
+      "kisi_min": 10,
+      "kisi_max": 16,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    },
+    {
+      "bina_id": "B017",
+      "lat": 39.76075,
+      "lon": 39.47859,
+      "mahalle": "Örnek Mahalle A",
+      "daire_sayisi": 10,
+      "kisi_min": 13,
+      "kisi_max": 26,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    },
+    {
+      "bina_id": "B018",
+      "lat": 39.76248,
+      "lon": 39.47957,
+      "mahalle": "Örnek Mahalle A",
+      "daire_sayisi": 6,
+      "kisi_min": 9,
+      "kisi_max": 15,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    },
+    {
+      "bina_id": "B019",
+      "lat": 39.73999,
+      "lon": 39.49206,
+      "mahalle": "Örnek Mahalle B",
+      "daire_sayisi": 12,
+      "kisi_min": 15,
+      "kisi_max": 26,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    },
+    {
+      "bina_id": "B020",
+      "lat": 39.73492,
+      "lon": 39.48996,
+      "mahalle": "Örnek Mahalle B",
+      "daire_sayisi": 4,
+      "kisi_min": 6,
+      "kisi_max": 11,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    },
+    {
+      "bina_id": "B021",
+      "lat": 39.73629,
+      "lon": 39.49498,
+      "mahalle": "Örnek Mahalle B",
+      "daire_sayisi": 16,
+      "kisi_min": 21,
+      "kisi_max": 34,
+      "guven": 0.8,
+      "hasar_olasiligi": 0.21
+    }
+  ]
+}
