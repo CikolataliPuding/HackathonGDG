@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "uretici": "rol4",
+    "zaman": "2026-12-14T17:18:22",
+    "sentetik": true,
+    "katsayilar": {
+      "su_litre_gun": 15,
+      "gida_kcal_gun": 2100,
+      "kapali_alan_m2": 3.5,
+      "battaniye_adet": 2,
+      "kisi_basina_soba": 25
+    },
+    "katsayi_kaynagi": "Sphere El Kitabı 2018 (su, gıda, kapalı alan; doğrulanmadı) + ekip varsayımı (battaniye, soba)",
+    "katsayilar_dogrulandi": false,
+    "kaynaklar": {
+      "merkezler": "mock",
+      "merkez_doluluk": "mock"
+    }
+  },
+  "merkezler": [
+    {
+      "merkez_id": "M01",
+      "ad": "Örnek İlkokulu",
+      "kisi": 212,
+      "kapasite": 300,
+      "doluluk_orani": 0.707,
+      "sayim_var": true,
+      "sentetik": true,
+      "guncelleme": "2026-12-14T03:40:02",
+      "ihtiyac": {
+        "su_litre_gun": 3180,
+        "gida_kcal_gun": 445200,
+        "battaniye_adet": 424,
+        "soba_adet": 9,
+        "jenerator_adet": 1,
+        "gereken_kapali_alan_m2": 742.0
+      }
+    },
+    {
+      "merkez_id": "M02",
+      "ad": "Örnek Camii",
+      "kisi": 138,
+      "kapasite": 150,
+      "doluluk_orani": 0.92,
+      "sayim_var": true,
+      "sentetik": true,
+      "guncelleme": "2026-12-14T03:40:00",
+      "ihtiyac": {
+        "su_litre_gun": 2070,
+        "gida_kcal_gun": 289800,
+        "battaniye_adet": 276,
+        "soba_adet": 6,
+        "jenerator_adet": 0,
+        "gereken_kapali_alan_m2": 483.0
+      }
+    },
+    {
+      "merkez_id": "M03",
+      "ad": "Örnek Spor Salonu",
+      "kisi": 96,
+      "kapasite": 500,
+      "doluluk_orani": 0.192,
+      "sayim_var": true,
+      "sentetik": true,
+      "guncelleme": "2026-12-14T03:40:00",
+      "ihtiyac": {
+        "su_litre_gun": 1440,
+        "gida_kcal_gun": 201600,
+        "battaniye_adet": 192,
+        "soba_adet": 4,
+        "jenerator_adet": 0,
+        "gereken_kapali_alan_m2": 336.0
+      }
+    },
+    {
+      "merkez_id": "M04",
+      "ad": "Örnek Ortaokulu",
+      "kisi": 40,
+      "kapasite": 300,
+      "doluluk_orani": 0.133,
+      "sayim_var": true,
+      "sentetik": true,
+      "guncelleme": "2026-12-14T03:40:00",
+      "ihtiyac": {
+        "su_litre_gun": 600,
+        "gida_kcal_gun": 84000,
+        "battaniye_adet": 80,
+        "soba_adet": 2,
+        "jenerator_adet": 0,
+        "gereken_kapali_alan_m2": 140.0
+      }
+    }
+  ],
+  "toplam": {
+    "su_litre_gun": 7290,
+    "gida_kcal_gun": 1020600,
+    "battaniye_adet": 972,
+    "soba_adet": 21,
+    "jenerator_adet": 1,
+    "gereken_kapali_alan_m2": 1701.0
+  }
+}

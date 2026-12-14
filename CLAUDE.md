@@ -256,6 +256,30 @@ Modül çıktısı değil, demo bölgesinin sabit altlığı. `python -m modules
 - Atıf (`meta.atif`) haritada görünmek zorundadır (ODbL lisansı).
 - `data/mock/` altındaki mahalle, bina ve merkez konumları bu altlıktaki gerçek konumlara oturtulmuştur; adlar ve sayılar uydurmadır.
 
+
+### 4.8 `ihtiyac.json` (Rol 4 yazar, `modules/lojistik/ihtiyac.py`)
+
+Isınma merkezindeki kişi sayısından (Rol 1 kamera, `merkez_doluluk.json`) günlük yardım ihtiyacı. AGİS rotası (#23) soba ve jeneratör dağıtımını buradan okur.
+
+```json
+{
+  "meta": {"uretici": "rol4", "zaman": "...", "sentetik": true, "katsayilar_dogrulandi": false,
+           "katsayilar": {"su_litre_gun": 15, "gida_kcal_gun": 2100, "kapali_alan_m2": 3.5, "battaniye_adet": 2, "kisi_basina_soba": 25},
+           "katsayi_kaynagi": "Sphere El Kitabı 2018 (doğrulanmadı) + ekip varsayımı"},
+  "merkezler": [
+    {"merkez_id": "M01", "ad": "...", "kisi": 212, "kapasite": 300, "doluluk_orani": 0.707, "sentetik": false,
+     "ihtiyac": {"su_litre_gun": 3180, "gida_kcal_gun": 445200, "battaniye_adet": 424, "soba_adet": 9,
+                 "jenerator_adet": 1, "gereken_kapali_alan_m2": 742.0}}
+  ],
+  "toplam": {"su_litre_gun": 7290, "battaniye_adet": 972}
+}
+```
+
+- İhtiyaç, merkezde **şu an** bulunan kişiden hesaplanır; yoldaki kişiler dahil değildir.
+- Katsayılar `config.IHTIYAC_KISI_BASI`'nda. `katsayilar_dogrulandi: false` ise arayüz ve sunum bu sayıları kesin değer gibi göstermez (Bölüm 5.2). Sphere değerleri el kitabından kontrol edilince `config.IHTIYAC_KATSAYILARI_DOGRULANDI = True` yapılır.
+- Satır bazında `sentetik`: sayım webcam'den değil sahte veriden geliyorsa `true`.
+
+
 ---
 
 ## 5. Değişmez kurallar

@@ -48,3 +48,17 @@ GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına ek
 # 0,3'te 9 (%0,47), 0,1'de 5 (%0,26); makro F1 0,867 / 0,841 / 0,826. Tehlikeli hatayı %0,5'in altına
 # indiren en yüksek eşik 0,3.
 DOLU_ESIGI = 0.3
+
+# İhtiyaç hesabı (modules/lojistik/ihtiyac.py): merkezdeki kişi sayısı × kişi başı ihtiyaç.
+# DOĞRULANMADI: su, gıda ve kapalı alan değerleri Sphere El Kitabı (2018) asgari standartlarından
+# hatırlanan değerlerdir; el kitabından kontrol edilmeden kesin diye sunulmaz. Battaniye, soba ve
+# jeneratör kuralları ekip varsayımıdır. Kontrol edildiğinde IHTIYAC_KATSAYILARI_DOGRULANDI = True yapılır.
+IHTIYAC_KISI_BASI = {
+    "su_litre_gun": 15,         # içme + temel hijyen (Sphere'e göre olduğu düşünülen asgari)
+    "gida_kcal_gun": 2100,      # ortalama enerji ihtiyacı (Sphere'e göre olduğu düşünülen)
+    "kapali_alan_m2": 3.5,      # kişi başı kapalı yaşam alanı (Sphere'e göre olduğu düşünülen asgari)
+    "battaniye_adet": 2,        # VARSAYIM: kış gecesi, ısıtma yokken kişi başı iki battaniye
+}
+IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: bir soba yaklaşık bu kadar kişilik alanı ısıtır
+IHTIYAC_KATSAYILARI_DOGRULANDI = False
+IHTIYAC_KAYNAK = "Sphere El Kitabı 2018 (su, gıda, kapalı alan; doğrulanmadı) + ekip varsayımı (battaniye, soba)"
