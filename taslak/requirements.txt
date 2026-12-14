@@ -1,0 +1,5 @@
+# Streamlit Community Cloud bu dosyayı ana dosyanın (taslak/streamlit_app.py) yanında arar; kökteki
+# requirements.txt'teki kamera ve model paketlerini (mediapipe, ultralytics, opencv) kurmaz.
+streamlit
+requests
+pydantic>=2
