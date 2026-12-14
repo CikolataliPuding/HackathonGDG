@@ -1,3 +1,5 @@
+"""Ön izlemenin tek dosyalık çevrimdışı dışa aktarımı (Codex). Uzun satırlar bilinçli: dosya yolları ve HTML."""
+# ruff: noqa: E501
 from pathlib import Path
 import json
 web=Path(__file__).resolve().parents[1]
