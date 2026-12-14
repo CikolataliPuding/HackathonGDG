@@ -19,9 +19,18 @@ Kurallar (4.10, 5.1.7):
 - `iceride` sıfırın altına inmez. Kamerasız bina dosyada yer almaz (birleştirmede "kamera_yok").
 - `meta.kaynak = "simulasyon"`, `meta.sentetik = true`. `hata` null: bu oranlar ölçülmedi (4.10).
 
-Girdi: "gerçek" kişi sayısı Rol 4'ün sayaç simülatöründen (`data/raw/sim/`) gelecek; biçimi henüz belli değil.
-O gelene kadar `uret(..., gercek=None)` sayıyı daire sayısından kendisi üretir. Bina listesi binalar.json'dan;
-normal günde paylaşılan binalar.json boş olduğu için (5.1.2) liste data/mock/binalar.json'daki demo binalarından alınır.
+Girdi (7.5 adım 2 -> 3): sayaç simülatörünün (modules/simulasyon/sayac_sim.py) yazdığı
+data/raw/sim/gercek_kisi.json: bina başına deprem anındaki "gerçek" kişi sayısı. Varsa kamera bu sayıdan başlar
+(uret(gercek=...)); yoksa sayı daire sayısından uydurulur. Bu dosya paylaşılmaz, sadece burada okunur.
+
+Bina listesi (bina_listesi()), kamera sayımının sayaçla AYNI binalara eşleşmesi için şu sırayla:
+  1. data/raw/sim/gercek_kisi.json (simülasyon akışı; sayaç modeli de aynı simüle binaları okur).
+  2. Paylaşılan binalar.json (afet ilanında dolu).
+  3. Sayacın bina kaydı data/raw/sentetik/binalar.csv (simülasyon dışında sayaç tek başına çalıştıysa).
+  4. data/mock/binalar.json (sayaç hiç çalışmadıysa demo yine açılsın).
+Akışta kamera simülatörü afet ilanından ÖNCE çalışır; o anda binalar.json boştur (5.1.2). Mock'a düşülseydi
+kimlikler aynı ama binalar farklı olurdu (ör. B001 sayaçta 14, mock'ta 16 daire) ve birleştirme kamera sayısını
+yanlış binaya bağlardı.
 
 Tek başına: python -m modules.kamera.simulator [--tohum 2026] [--goster]
   --goster: sayımları terminalde bina bina yazar (GEÇİCİ deneme görünümü; sadece simülasyon verisi).
@@ -29,12 +38,19 @@ Tek başına: python -m modules.kamera.simulator [--tohum 2026] [--goster]
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
 from datetime import datetime, timedelta
 
 import config
-from modules.ortak.io import CACHE_DIR, MOCK_DIR, oku_json, yaz_json
+from modules.ortak.io import CACHE_DIR, MOCK_DIR, RAW_DIR, oku_json, yaz_json
+
+# Sayaç simülatörünün "gerçek" kişi sayısı (modules/simulasyon/sayac_sim.SIM_DIR / "gercek_kisi.json") ve Rol 2'nin
+# bina kaydı (modules/sayac/veri.CIKTI_DIR / "binalar.csv"). O modüller pandas istediği için import edilmez; yollar
+# burada tekrar yazılır, aynı oldukları testte doğrulanır.
+GERCEK_KISI = RAW_DIR / "sim" / "gercek_kisi.json"
+SAYAC_BINA_KAYDI = RAW_DIR / "sentetik" / "binalar.csv"
 
 # --- Demo varsayımları (gerçek veri değil) -------------------------------------------------------------
 HANE_BUYUKLUGU = 2.3  # daire başına kişi (sahte veri ölçeği)
@@ -43,15 +59,42 @@ GECIS_DAIRE = (2.0, 3.2)  # sıfırlamadan depreme kadar daire başına gerçek 
 SIFIRLAMA_ONCESI_SAAT = 23  # son sıfırlama depremden bu kadar saat önce (sayaç elle eşitlendi varsayımı)
 
 
-def bina_listesi() -> list[dict]:
-    """Simülasyonun binaları: paylaşılan binalar.json doluysa ondan, değilse (normal gün) mock demo binalarından."""
-    veri, _ = oku_json("binalar.json")
+def _sayac_bina_kaydi(yol=None) -> list[dict]:
+    """Sayacın bina kaydını okur (yoksa ya da okunamazsa boş liste)."""
+    yol = yol or SAYAC_BINA_KAYDI
+    try:
+        with open(yol, encoding="utf-8", newline="") as f:
+            return [{"bina_id": r["bina_id"], "mahalle": r.get("mahalle", ""), "daire_sayisi": int(r["daire_sayisi"])}
+                    for r in csv.DictReader(f)]
+    except (OSError, KeyError, ValueError):
+        return []
+
+
+def gercek_kisiler(yol=None) -> dict[str, dict]:
+    """Sayaç simülatörünün gerçek kişi sayıları {bina_id: {"kisi", "daire_sayisi", ...}}; yoksa boş."""
+    yol = yol or GERCEK_KISI
+    try:
+        with open(yol, encoding="utf-8") as f:
+            return {b["bina_id"]: b for b in json.load(f)["binalar"] if "kisi" in b and "daire_sayisi" in b}
+    except (OSError, KeyError, TypeError, ValueError):
+        return {}
+
+
+def bina_listesi() -> tuple[list[dict], str]:
+    """Simülasyonun binaları ve kaynağı (modül notu: gercek_kisi.json > binalar.json > sayacın bina kaydı > mock)."""
+    gercek = gercek_kisiler()
+    if gercek:
+        return list(gercek.values()), "sayaç simülatörü (gercek_kisi.json)"
+    veri, kaynak = oku_json("binalar.json")
     binalar = veri.get("binalar", []) + veri.get("verisiz_binalar", [])
-    if not binalar:
-        with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
-            veri = json.load(f)
-        binalar = veri.get("binalar", []) + veri.get("verisiz_binalar", [])
-    return binalar
+    if binalar:
+        return binalar, f"binalar.json ({kaynak})"
+    binalar = _sayac_bina_kaydi()
+    if binalar:
+        return binalar, "sayacın bina kaydı"
+    with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
+        veri = json.load(f)
+    return veri.get("binalar", []) + veri.get("verisiz_binalar", []), "mock binalar.json (sayaç henüz çalışmadı)"
 
 
 def _bernoulli_say(rng: random.Random, n: int, p: float) -> int:
@@ -138,10 +181,13 @@ def main(argv: list[str] | None = None) -> None:
     arg.add_argument("--tohum", type=int, default=config.SIM_TOHUM, help="aynı tohum aynı sayıları verir")
     arg.add_argument("--goster", action="store_true", help="sayımları terminalde bina bina yaz (geçici deneme)")
     a = arg.parse_args(argv)
-    binalar = bina_listesi()
-    veri = uret(binalar, tohum=a.tohum)
+    binalar, kaynak = bina_listesi()
+    gercek = {b: g["kisi"] for b, g in gercek_kisiler().items()} or None
+    veri = uret(binalar, tohum=a.tohum, gercek=gercek)
+    veri["meta"]["gercek_kaynagi"] = "sayac_simulatoru" if gercek else "uydurma (daire sayısından)"
     yol = yaz_json("bina_kamera.json", veri, klasor=CACHE_DIR)  # kilitli alan, data/shared değil (5.1.7)
-    print(f"[kamera-sim] {len(binalar)} bina, {len(veri['binalar'])} kameralı -> {yol} (SİMÜLASYON, tohum {a.tohum})")
+    print(f"[kamera-sim] {len(binalar)} bina ({kaynak}), {len(veri['binalar'])} kameralı -> {yol} "
+          f"(SİMÜLASYON, tohum {a.tohum})")
     if a.goster:
         print(tablo_metni(veri, binalar))
 
