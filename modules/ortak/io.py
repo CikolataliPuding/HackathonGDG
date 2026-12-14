@@ -27,6 +27,7 @@ DOSYALAR = (
     "atamalar.json",
     "ihtiyac.json",
     "deprem.json",
+    "bina_durumu.json",
 )
 
 

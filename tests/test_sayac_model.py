@@ -113,3 +113,11 @@ def test_kaydirilmis_veri_ayarlari_geri_alinir():
     eski = veri.UYKU_KAYMASI_SAAT
     t = model._uret_ayarli({"UYKU_KAYMASI_SAAT": 2}, tohum=11)
     assert veri.UYKU_KAYMASI_SAAT == eski and len(t["haneler"]) > 0
+
+
+def test_aktif_hane_araligi_bina_duzeyinde(sonuc):
+    # #49: kaç hanede biri vardı (aralık), daire sayısını aşmaz; daire düzeyinde alan yok
+    b = sonuc["binalar"]
+    assert (b["aktif_hane_min"] <= b["aktif_hane_max"]).all()
+    assert (b["aktif_hane_max"] <= b["daire_sayisi"]).all()
+    assert not [c for c in b.columns if "daire" in c and c != "daire_sayisi"]

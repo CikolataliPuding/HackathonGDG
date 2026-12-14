@@ -40,11 +40,17 @@ class Bina(_Taban):
     # Eski dosyalarla uyum için isteğe bağlı.
     veri_yasi_dk: int | None = Field(default=None, ge=0)
     veri_durumu: Literal["guncel", "eski"] | None = None
+    # #49: deprem anında kaç hanede biri vardı (bina düzeyinde aralık; hangi daire olduğu yok)
+    aktif_hane_min: int | None = Field(default=None, ge=0)
+    aktif_hane_max: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _aralik(self):
         if self.kisi_min > self.kisi_max:
             raise ValueError("kisi_min, kisi_max'tan büyük olamaz")
+        if self.aktif_hane_min is not None and self.aktif_hane_max is not None:
+            if not self.aktif_hane_min <= self.aktif_hane_max <= self.daire_sayisi:
+                raise ValueError("aktif_hane_min <= aktif_hane_max <= daire_sayisi olmalı")
         # Gizlilik (5.1.3): daire/kişi düzeyinde alan yasak
         yasak = [k for k in (self.model_extra or {}) if "daire" in k]
         if yasak:
@@ -241,6 +247,19 @@ class IhtiyacDosyasi(_Taban):
     merkezler: list[MerkezIhtiyaci]
     toplam: dict[str, float] = {}
 
+# 4.2.1 bina_durumu.json (#49): sahadan bildirilen bina durumu (sistem tahmin etmez), sadece ekleme
+class BinaDurumu(_Taban):
+    bina_id: str
+    durum: Literal["yikik", "saglam"]
+    kim: str
+    zaman: str
+    kaynak: str
+
+
+class BinaDurumuDosyasi(_Taban):
+    meta: Meta
+    bildirimler: list[BinaDurumu]
+
 
 SEMALAR: dict[str, type[BaseModel]] = {
     "binalar.json": BinalarDosyasi,
@@ -251,6 +270,7 @@ SEMALAR: dict[str, type[BaseModel]] = {
     "atamalar.json": AtamalarDosyasi,
     "deprem.json": DepremDosyasi,
     "ihtiyac.json": IhtiyacDosyasi,
+    "bina_durumu.json": BinaDurumuDosyasi,
 }
 
 

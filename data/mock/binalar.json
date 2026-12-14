@@ -17,7 +17,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 10,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 9,
+      "aktif_hane_max": 14
     },
     {
       "bina_id": "B002",
@@ -30,7 +32,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 17,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 2,
+      "aktif_hane_max": 3
     },
     {
       "bina_id": "B003",
@@ -43,7 +47,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 96,
-      "veri_durumu": "eski"
+      "veri_durumu": "eski",
+      "aktif_hane_min": 2,
+      "aktif_hane_max": 3
     },
     {
       "bina_id": "B004",
@@ -56,7 +62,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 31,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 9,
+      "aktif_hane_max": 14
     },
     {
       "bina_id": "B005",
@@ -69,7 +77,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 38,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 2,
+      "aktif_hane_max": 3
     },
     {
       "bina_id": "B006",
@@ -82,7 +92,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 45,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 3,
+      "aktif_hane_max": 5
     },
     {
       "bina_id": "B007",
@@ -95,7 +107,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 16,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 4,
+      "aktif_hane_max": 7
     },
     {
       "bina_id": "B008",
@@ -108,7 +122,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 173,
-      "veri_durumu": "eski"
+      "veri_durumu": "eski",
+      "aktif_hane_min": 6,
+      "aktif_hane_max": 8
     },
     {
       "bina_id": "B009",
@@ -121,7 +137,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 30,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 4,
+      "aktif_hane_max": 7
     },
     {
       "bina_id": "B010",
@@ -134,7 +152,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 37,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 4,
+      "aktif_hane_max": 7
     },
     {
       "bina_id": "B011",
@@ -147,7 +167,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 44,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 6,
+      "aktif_hane_max": 8
     },
     {
       "bina_id": "B012",
@@ -160,7 +182,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 15,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 4,
+      "aktif_hane_max": 7
     },
     {
       "bina_id": "B013",
@@ -173,7 +197,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 22,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 7,
+      "aktif_hane_max": 10
     },
     {
       "bina_id": "B014",
@@ -186,7 +212,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 152,
-      "veri_durumu": "eski"
+      "veri_durumu": "eski",
+      "aktif_hane_min": 9,
+      "aktif_hane_max": 14
     },
     {
       "bina_id": "B015",
@@ -199,7 +227,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.35,
       "veri_yasi_dk": 36,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 2,
+      "aktif_hane_max": 3
     },
     {
       "bina_id": "B016",
@@ -212,7 +242,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 43,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 3,
+      "aktif_hane_max": 5
     },
     {
       "bina_id": "B017",
@@ -225,7 +257,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 14,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 6,
+      "aktif_hane_max": 8
     },
     {
       "bina_id": "B018",
@@ -238,7 +272,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 21,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 3,
+      "aktif_hane_max": 5
     },
     {
       "bina_id": "B019",
@@ -251,7 +287,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 28,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 7,
+      "aktif_hane_max": 10
     },
     {
       "bina_id": "B020",
@@ -264,7 +302,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 35,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 2,
+      "aktif_hane_max": 3
     },
     {
       "bina_id": "B021",
@@ -277,7 +317,9 @@
       "guven": 0.8,
       "hasar_olasiligi": 0.21,
       "veri_yasi_dk": 42,
-      "veri_durumu": "guncel"
+      "veri_durumu": "guncel",
+      "aktif_hane_min": 9,
+      "aktif_hane_max": 14
     }
   ],
   "verisiz_binalar": [
