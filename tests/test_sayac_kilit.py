@@ -176,3 +176,39 @@ def test_capayi_silmek_kurcalamayi_gizlemez(gecici_depo):
 
 def test_bos_kayit_gecerli(gecici_depo):
     assert kilit.kaydi_dogrula()
+
+
+def test_afet_komutu_terminali_tutmaz(gecici_depo, monkeypatch):
+    # README'deki sıra (sayaç --afet -> toplanma -> arayüz) çalışabilsin: --afet hemen dönmeli,
+    # kilidi izleme işi arka plandaki ayrı bir sürece verilmeli (#10 korunur).
+    import sys
+
+    from modules.sayac import run
+
+    monkeypatch.setattr(run, "yayinla", lambda: None)
+    monkeypatch.setattr(run, "izle", lambda: pytest.fail("--afet ön planda beklememeli"))
+    monkeypatch.setattr(run, "IZLEYICI_GUNLUGU", gecici_depo / "izleyici.log")
+    baslatilan = []
+
+    class SahteSurec:
+        pid = 4242
+
+        def __init__(self, komut, **_):
+            baslatilan.append(komut)
+
+    monkeypatch.setattr(run.subprocess, "Popen", SahteSurec)
+    monkeypatch.setattr(sys, "argv", ["run", "--afet"])
+    run.main()
+    assert kilit.acik_mi()
+    assert len(baslatilan) == 1 and baslatilan[0][-2:] == ["--izle", "--yayinlamadan"]
+
+
+def test_izleyicisiz_secenegi(gecici_depo, monkeypatch):
+    import sys
+
+    from modules.sayac import run
+
+    monkeypatch.setattr(run, "yayinla", lambda: None)
+    monkeypatch.setattr(run, "arka_planda_izle", lambda: pytest.fail("izleyici başlamamalı"))
+    monkeypatch.setattr(sys, "argv", ["run", "--afet", "--izleyicisiz"])
+    run.main()

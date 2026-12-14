@@ -35,10 +35,11 @@ Modüller birbirini sadece `data/shared/` altındaki JSON'lar üzerinden görür
 python -m modules.toplanma.run --cevrimdisi
 
 # 2) Sayaç: normal günde binalar boş yayınlanır (gizlilik).
-#    Afet ilanı kilidi açar ve bina aralıklarını yayınlar. Komut AÇIK KALIR: kilidi izler,
-#    120 dk dolunca binalar.json'ı kendisi boşaltır. Ayrı bir terminalde açık bırakın.
+#    Afet ilanı kilidi açar, bina aralıklarını yayınlar ve hemen döner; kilit 120 dk sonra
+#    kendiliğinden kapanır (arka plandaki izleyici binalar.json'ı boşaltır,
+#    günlüğü data/raw/cache/sayac_izleyici.log).
 python -m modules.sayac.run --afet
-python -m modules.sayac.run --afet --beklemeden   # izlemeden hemen çık (arayüz açıksa süre dolunca yine boşalır)
+python -m modules.sayac.run --afet --izleyicisiz  # arka plan izleyicisi olmadan (arayüz açıksa süre dolunca yine boşalır)
 python -m modules.sayac.run --kapat               # kilidi elle kapat, binaları boşalt
 
 # 3) Toplanma tekrar: sayaçtan gelen binalarla
