@@ -1,13 +1,61 @@
 {
-  "meta": {"uretici": "rol3", "zaman": "2026-12-14T03:41:00", "sentetik": true},
+  "meta": {
+    "uretici": "rol3",
+    "zaman": "2026-12-14T03:41:00",
+    "sentetik": true
+  },
   "atamalar": [
-    {"mahalle": "Kızılay", "risk_kademesi": "Kritik", "merkez_id": "M01", "kisi": 120, "mesafe_m": 850},
-    {"mahalle": "Atatürk", "risk_kademesi": "Kritik", "merkez_id": "M01", "kisi": 60, "mesafe_m": 420},
-    {"mahalle": "İnönü", "risk_kademesi": "Yüksek", "merkez_id": "M04", "kisi": 140, "mesafe_m": 510},
-    {"mahalle": "Karaağaç", "risk_kademesi": "Yüksek", "merkez_id": "M03", "kisi": 110, "mesafe_m": 1700},
-    {"mahalle": "Yenimahalle", "risk_kademesi": "Yüksek", "merkez_id": "M03", "kisi": 130, "mesafe_m": 720},
-    {"mahalle": "Örnek Mahalle A", "risk_kademesi": "Orta", "merkez_id": "M04", "kisi": 90, "mesafe_m": 2400},
-    {"mahalle": "Örnek Mahalle B", "risk_kademesi": "Orta", "merkez_id": "M04", "kisi": 60, "mesafe_m": 520}
+    {
+      "mahalle": "Kızılay",
+      "risk_kademesi": "Kritik",
+      "merkez_id": "M01",
+      "kisi": 120,
+      "mesafe_m": 1672
+    },
+    {
+      "mahalle": "Atatürk",
+      "risk_kademesi": "Kritik",
+      "merkez_id": "M01",
+      "kisi": 60,
+      "mesafe_m": 813
+    },
+    {
+      "mahalle": "İnönü",
+      "risk_kademesi": "Yüksek",
+      "merkez_id": "M04",
+      "kisi": 140,
+      "mesafe_m": 1384
+    },
+    {
+      "mahalle": "Karaağaç",
+      "risk_kademesi": "Yüksek",
+      "merkez_id": "M03",
+      "kisi": 110,
+      "mesafe_m": 919
+    },
+    {
+      "mahalle": "Yenimahalle",
+      "risk_kademesi": "Yüksek",
+      "merkez_id": "M03",
+      "kisi": 130,
+      "mesafe_m": 2075
+    },
+    {
+      "mahalle": "Cumhuriyet",
+      "risk_kademesi": "Orta",
+      "merkez_id": "M04",
+      "kisi": 90,
+      "mesafe_m": 1387
+    },
+    {
+      "mahalle": "Hocabey",
+      "risk_kademesi": "Orta",
+      "merkez_id": "M04",
+      "kisi": 60,
+      "mesafe_m": 2259
+    }
   ],
-  "uyarilar": ["M02 kapasitesinin %90'ına ulaştı, yeni gelenler M03'e yönlendiriliyor"]
+  "uyarilar": [
+    "M02 kapasitesinin %90'ına ulaştı, yeni gelenler M03'e yönlendiriliyor"
+  ]
 }

@@ -1,9 +1,42 @@
 {
-  "meta": {"uretici": "rol3", "zaman": "2026-12-14T03:05:00", "sentetik": true},
+  "meta": {
+    "uretici": "rol3",
+    "zaman": "2026-12-14T03:05:00",
+    "sentetik": true,
+    "not": "Sahte örnek; konumlar OpenStreetMap'teki gerçek okul, cami ve spor salonu binaları, ad ve kapasiteler uydurmadır."
+  },
   "merkezler": [
-    {"merkez_id": "M01", "ad": "Örnek İlkokulu", "tur": "okul", "lat": 39.7500, "lon": 39.4900, "kapasite": 300},
-    {"merkez_id": "M02", "ad": "Örnek Camii", "tur": "cami", "lat": 39.7455, "lon": 39.4985, "kapasite": 150},
-    {"merkez_id": "M03", "ad": "Örnek Spor Salonu", "tur": "spor_salonu", "lat": 39.7560, "lon": 39.4970, "kapasite": 500},
-    {"merkez_id": "M04", "ad": "Örnek Ortaokulu", "tur": "okul", "lat": 39.7400, "lon": 39.4870, "kapasite": 300}
+    {
+      "merkez_id": "M01",
+      "ad": "Örnek İlkokulu",
+      "tur": "okul",
+      "lat": 39.74438,
+      "lon": 39.50511,
+      "kapasite": 300
+    },
+    {
+      "merkez_id": "M02",
+      "ad": "Örnek Camii",
+      "tur": "cami",
+      "lat": 39.74558,
+      "lon": 39.49491,
+      "kapasite": 150
+    },
+    {
+      "merkez_id": "M03",
+      "ad": "Örnek Spor Salonu",
+      "tur": "spor_salonu",
+      "lat": 39.74298,
+      "lon": 39.50541,
+      "kapasite": 500
+    },
+    {
+      "merkez_id": "M04",
+      "ad": "Örnek Ortaokulu",
+      "tur": "okul",
+      "lat": 39.76165,
+      "lon": 39.4826,
+      "kapasite": 300
+    }
   ]
 }
