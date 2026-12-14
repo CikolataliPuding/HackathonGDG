@@ -51,11 +51,10 @@ def test_normal_gunde_bos_ve_gecerli():
     assert d["binalar"] == [] and d["verisiz_binalar"] == []
 
 
-def test_afet_dosyasi_sozlesmeye_uyar(monkeypatch, sonuc, tmp_path):
-    monkeypatch.setattr(model, "egit_ve_tahmin_et", lambda *a, **k: {
-        "binalar": sonuc["binalar"].copy(), "verisiz_binalar": sonuc["verisiz_binalar"].copy(),
-        "metrikler": sonuc["metrikler"]})
-    monkeypatch.setattr(run, "CACHE_DIR", tmp_path)
-    d = run.binalar_dosyasi(afet_ilani=True)
+def test_afet_dosyasi_sozlesmeye_uyar(sonuc):
+    okunan = {"binalar": sonuc["binalar"].assign(hasar_olasiligi=0.35).to_dict("records"),
+              "verisiz_binalar": sonuc["verisiz_binalar"].assign(hasar_olasiligi=0.35).to_dict("records")}
+    d = run.binalar_dosyasi(True, okunan, sonuc["metrikler"], "2026-12-14T05:00:00")
     dogrula("binalar.json", d)
+    assert d["meta"]["kilit_bitis"] == "2026-12-14T05:00:00"
     assert all("daire" not in k or k == "daire_sayisi" for bina in d["binalar"] for k in bina)
