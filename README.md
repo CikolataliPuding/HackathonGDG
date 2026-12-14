@@ -51,8 +51,11 @@ python -m modules.kamera.run                      # varsayılan merkez M01, dike
 python -m modules.kamera.run --merkez M01 --cizgi yatay --kamera 1
 #    q: çıkış, k: kişi kutularını aç/kapat. Program yeniden başlarsa sayım sıfırdan başlar.
 
-# 5) Arayüz
+# 5) Arayüz (repo kökünden: .streamlit/config.toml yerel Leaflet'i ve temayı açar)
 streamlit run app/streamlit_app.py
+#    DEPREM anahtarı afet ilanı ister (kim / gerekçe) ve kilidi açar; kapatınca kilit kapanır.
+#    "Sunum modu" demo adımlarını sırayla açar. Kartlar ve harita 5 sn'de bir kendiliğinden yenilenir.
+#    Harita internetsiz çalışır: altlık data/*/harita.geojson, Leaflet app/static/'ten gelir.
 ```
 
 ### Demoya temiz başlamak

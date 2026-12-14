@@ -63,6 +63,6 @@ def altlik_ekle(harita, veri: dict | None = None) -> bool:
     atif = veri.get("meta", {}).get("atif", "© OpenStreetMap katkıcıları")
     harita.get_root().html.add_child(folium.Element(
         f'<div style="position:absolute;right:6px;bottom:4px;z-index:800;font:11px sans-serif;'
-        f'background:rgba(255,255,255,.8);padding:1px 4px">{atif}</div>'
+        f'background:rgba(255,255,255,.85);color:#1f2937;padding:1px 4px">{atif}</div>'
     ))
     return True
