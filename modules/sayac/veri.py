@@ -22,6 +22,8 @@ Model verisiz binayı tüketimdeki boşluklardan kendisi tespit etmelidir.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 
 import numpy as np
 import pandas as pd
@@ -206,10 +208,25 @@ def kaydet(tablolar: dict[str, pd.DataFrame]) -> None:
         df.to_csv(CIKTI_DIR / f"{ad}.csv", index=False)
 
 
+def _parmak_izi() -> str:
+    """Üretici ayarları + girdi mahalleler değişince önbellek geçersiz olsun."""
+    mahalleler, _ = oku_json("mahalleler.json")
+    girdi = {
+        "ayarlar": [TOHUM, GUN_SAYISI, BINA_SAYISI_MAHALLE, DAIRE_SAYISI, VERISIZ_BINA_ORANI,
+                    PROFILLER, HANE_BUYUKLUGU, TATIL_DEPREMDE_ORANI, TATIL_GECMISTE_ORANI,
+                    MISAFIRLIK_OLASILIGI, GECE_VARDIYASI_OLASILIGI, config.DEPREM_ZAMANI],
+        "mahalleler": [[m["mahalle"], m.get("lat"), m.get("lon")] for m in mahalleler["mahalleler"]],
+    }
+    return hashlib.sha256(json.dumps(girdi, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 def yukle(yeniden: bool = False) -> dict[str, pd.DataFrame]:
-    """Önbellekteki sentetik veriyi okur; yoksa (ya da yeniden=True) üretip kaydeder."""
+    """Önbellekteki sentetik veriyi okur; yoksa, eskiyse ya da yeniden=True ise üretip kaydeder."""
     adlar = ("binalar", "haneler", "tuketim")
-    if not yeniden and all((CIKTI_DIR / f"{a}.csv").exists() for a in adlar):
+    iz = _parmak_izi()
+    iz_dosyasi = CIKTI_DIR / "parmak_izi.txt"
+    gecerli = iz_dosyasi.exists() and iz_dosyasi.read_text(encoding="utf-8").strip() == iz
+    if not yeniden and gecerli and all((CIKTI_DIR / f"{a}.csv").exists() for a in adlar):
         t = {a: pd.read_csv(CIKTI_DIR / f"{a}.csv") for a in adlar}
         t["tuketim"]["zaman"] = pd.to_datetime(t["tuketim"]["zaman"])
         t["binalar"]["veri_eksik_neden"] = t["binalar"]["veri_eksik_neden"].astype(object).where(
@@ -218,6 +235,7 @@ def yukle(yeniden: bool = False) -> dict[str, pd.DataFrame]:
     print(f"[sayac] sentetik veri üretiliyor (tohum={TOHUM}, {GUN_SAYISI} gün)...")
     t = uret()
     kaydet(t)
+    iz_dosyasi.write_text(iz, encoding="utf-8")
     print(f"[sayac] kaydedildi -> {CIKTI_DIR}")
     return t
 
