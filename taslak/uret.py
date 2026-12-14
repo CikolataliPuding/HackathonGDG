@@ -1,11 +1,14 @@
-"""Taslak sayfayı üretir: data/mock + OSM önbelleği (data/raw/cache) -> taslak/ayaz_komuta_merkezi.html
+"""Taslak sayfanın verisini günceller: data/mock + OSM önbelleği (data/raw/cache) -> taslak/ayaz_komuta_merkezi.html
 
 Çalıştırma: py taslak/uret.py
+Sayfa tek dosyadır: bu betik sadece içindeki `const VERI = ...;` satırını yeniden yazar,
+HTML ve JavaScript'e dokunmaz. Sayfayı düzenlemek için doğrudan HTML dosyasını düzenleyin.
 Not: Sadece taslak içindir. Konumlar gerçek OSM verisi, sayılar sahte (data/mock).
 """
 import copy
 import json
 import math
+import re
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parents[1]
@@ -132,7 +135,11 @@ veri = {
         "sinir": [[GUNEY, BATI], [KUZEY, DOGU]],
     },
 }
-sablon = (KOK / "taslak/sablon.html").read_text(encoding="utf-8")
-cikti = sablon.replace("__VERI__", json.dumps(veri, ensure_ascii=False, separators=(",", ":")))
-(KOK / "taslak/ayaz_komuta_merkezi.html").write_text(cikti, encoding="utf-8")
+sayfa_yolu = KOK / "taslak/ayaz_komuta_merkezi.html"
+sayfa = sayfa_yolu.read_text(encoding="utf-8")
+satir = "const VERI = " + json.dumps(veri, ensure_ascii=False, separators=(",", ":")) + ";"
+cikti, adet = re.subn(r"^const VERI = .*;$", lambda _: satir, sayfa, count=1, flags=re.M)
+if adet != 1:
+    raise SystemExit("Sayfada 'const VERI = ...;' satırı bulunamadı")
+sayfa_yolu.write_text(cikti, encoding="utf-8")
 print(f"{len(cikti) // 1024} KB · {len(binalar_osm)} bina · {len(yollar)} yol · {len(yerler)} mahalle")

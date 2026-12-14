@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AYAZ komuta merkezi taslağı</title>
 <meta name="claude:search" content="Kış depremi sonrası soğuk riskini izlemek için komuta merkezi arayüz taslağı. Büyük bir harita üzerinde mahalle risk renkleri, bina kişi aralıkları, verisi olmayan gri binalar ve ısınma merkezlerinin doluluğu görünür. Normal gün ile deprem modu arasında geçilir, sunum modu demoyu adım adım oynatır. Sahte örnek veriyle çalışan bir afet yönetimi paneli prototipi.">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
@@ -21,7 +21,8 @@ h1{margin:0;font-weight:300;font-size:40px;line-height:1.05;letter-spacing:.02em
 .senaryo b{color:var(--ink);font-weight:600}
 .sag{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .rozet{font-size:13px;padding:4px 10px;border-radius:6px;background:#3d3412;color:var(--orta)}
-.anahtar{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.anahtar{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0;padding:0;min-width:0}
+.gizli{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .anahtar button{min-height:44px;padding:0 16px;background:none;border:0;font-weight:600;color:var(--mut)}
 .anahtar button[aria-pressed=true]{background:var(--sky);color:var(--bg)}
 body.deprem .anahtar button[aria-pressed=true]{background:var(--krit);color:#fff}
@@ -63,8 +64,8 @@ pre{margin:0;background:#06192d;border:1px solid var(--line);border-radius:8px;p
 .kamera .cizgi{position:absolute;left:0;right:0;top:55%;border-top:2px dashed var(--orta)}
 .kamera .kisi{position:absolute;width:34px;height:60px;border-radius:17px 17px 6px 6px;background:#4f7aa3;filter:blur(3px);transition:top 2.4s linear}
 .kamera .sayac{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:6px;font-size:14px}
-.sunum{position:absolute;z-index:600;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none;gap:10px}
-.sunum.acik{display:grid}
+.sunum{position:absolute;z-index:600;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none;gap:10px;border:0;margin:0}
+.sunum[open]{display:grid}
 .sunum p{margin:0;font-size:16px}
 .sunum .adim{font-size:13px;opacity:.75}
 .sunum nav{display:flex;gap:8px;justify-content:flex-end}
@@ -85,10 +86,11 @@ pre{margin:0;background:#06192d;border:1px solid var(--line);border-radius:8px;p
   <div class="senaryo"><b>14 Aralık 2026 · 03:00</b><br>−15 °C · rüzgâr 20 km/sa · rüzgâr soğuğu <b>−24 °C</b></div>
   <div class="sag">
     <span class="rozet">Sentetik veri</span>
-    <div class="anahtar" role="group" aria-label="Senaryo modu">
+    <fieldset class="anahtar">
+      <legend class="gizli">Senaryo modu</legend>
       <button id="normal" aria-pressed="true">Normal gün</button>
       <button id="deprem" aria-pressed="false">DEPREM</button>
-    </div>
+    </fieldset>
     <button class="dugme" id="sunumAc">Sunum modu</button>
   </div>
 </header>
@@ -110,11 +112,11 @@ pre{margin:0;background:#06192d;border:1px solid var(--line);border-radius:8px;p
       <div><i style="background:#1b3f64;outline:1px solid #2a5179"></i>Senaryo dışı bina</div>
     </div>
     <div class="kilit" id="kilit"><div><b>Kilit kapalı</b>Afet ilanı yok. Bina düzeyinde doluluk verisi paylaşılmıyor.</div></div>
-    <div class="sunum" id="sunum" role="dialog" aria-label="Sunum modu">
+    <dialog class="sunum" id="sunum" aria-label="Sunum modu">
       <span class="adim" id="sAdim"></span>
       <p id="sMetin"></p>
       <nav><button id="sKapat">Kapat</button><button id="sGeri">Geri</button><button class="ileri" id="sIleri">İleri</button></nav>
-    </div>
+    </dialog>
   </div>
   <aside>
     <div class="sekmeler" role="tablist" id="sekmeler"></div>
@@ -123,7 +125,7 @@ pre{margin:0;background:#06192d;border:1px solid var(--line);border-radius:8px;p
 </main>
 <div class="dip">Taslak: yollar, binalar ve mahalle adları OpenStreetMap verisidir (© OpenStreetMap katkıcıları); mahalle sınırları yaklaşıktır. Bina kişi sayıları, riskler ve doluluklar uydurma örnek veridir.</div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
 {
 if (!window.L) {
@@ -191,7 +193,16 @@ VERI.atamalar.forEach(a => {
 });
 
 function dolulukOrani(m) { const d = VERI.doluluk.find(x => x.merkez_id === m.merkez_id); return d ? d.iceride / m.kapasite : 0; }
-function dolulukRenk(o) { return o >= .9 ? "#ff5c8a" : o >= .7 ? "#ffd166" : "#8fd3ff"; }
+function dolulukRenk(o) {
+  if (o >= .9) return "#ff5c8a";
+  if (o >= .7) return "#ffd166";
+  return "#8fd3ff";
+}
+function tablo(basliklar, satirlar) {
+  const bas = "<tr>" + basliklar.map(b => "<th>" + b + "</th>").join("") + "</tr>";
+  const govde = satirlar.map(s => "<tr>" + s.map(h => "<td>" + h + "</td>").join("") + "</tr>").join("");
+  return "<table>" + bas + govde + "</table>";
+}
 
 const KATMAN_AD = {mahalle:"Mahalle riski", bina:"Binalar", merkez:"Merkezler", atama:"Atamalar"};
 const SEKMELER = [["kim","Kim nerede?"],["risk","Risk"],["merkez","Merkezler"],["denetim","Denetim kaydı"],["kamera","Kamera"]];
@@ -231,21 +242,36 @@ function panel() {
   let h = "";
   if (sekme === "kim") {
     if (!deprem) h = `<h2>Kim nerede?</h2><p class="not">Kilit kapalı. Normal günde akıllı sayaçtan hiçbir doluluk tahmini dışarı çıkmaz.</p>`;
-    else h = `<h2>Kim nerede?</h2>
+    else {
+      const verisizTablo = tablo(["Bina", "Mahalle", "Neden"],
+        VERI.verisiz.map(b => [kac(b.bina_id), kac(b.mahalle), kac(NEDEN[b.neden] || b.neden)]));
+      const binaTablo = tablo(["Bina", "Mahalle", "Daire", "Kişi"],
+        [...VERI.binalar].sort((a, b) => b.kisi_max - a.kisi_max)
+          .map(b => [kac(b.bina_id), kac(b.mahalle), b.daire_sayisi, b.kisi_min + "–" + b.kisi_max]));
+      h = `<h2>Kim nerede?</h2>
       <div class="uyari gri"><b>${VERI.verisiz.length} binada veri yok.</b> Bu binalar boş sayılmaz, arama kurtarmada ayrıca kontrol edilmeli.</div>
-      <table><tr><th>Bina</th><th>Mahalle</th><th>Neden</th></tr>${VERI.verisiz.map(b => `<tr><td>${kac(b.bina_id)}</td><td>${kac(b.mahalle)}</td><td>${kac(NEDEN[b.neden] || b.neden)}</td></tr>`).join("")}</table>
+      ${verisizTablo}
       <p class="not">Tahminler %80 güven aralığıdır; tek bir kesin sayı verilmez.</p>
-      <table><tr><th>Bina</th><th>Mahalle</th><th>Daire</th><th>Kişi</th></tr>${[...VERI.binalar].sort((a, b) => b.kisi_max - a.kisi_max).map(b => `<tr><td>${kac(b.bina_id)}</td><td>${kac(b.mahalle)}</td><td>${b.daire_sayisi}</td><td>${b.kisi_min}–${b.kisi_max}</td></tr>`).join("")}</table>`;
+      ${binaTablo}`;
+    }
   } else if (sekme === "risk") {
+    const riskTablo = tablo(["Mahalle", "Kademe", "Zemin", "Yaşlı"], VERI.mahalleler.map(m => [
+      kac(m.mahalle),
+      '<span style="color:' + RENK[m.risk_kademesi] + '">' + kac(m.risk_kademesi) + "</span>",
+      kac(m.zemin_duyarliligi),
+      "%" + Math.round(m.yasli_orani * 100),
+    ]));
     h = `<h2>Soğuk riski</h2><p class="not">Zemin katmanı bina hasar tahmini değil, zemin duyarlılığı ağırlığıdır. Süre değil, kademe gösterilir.</p>
-      <table><tr><th>Mahalle</th><th>Kademe</th><th>Zemin</th><th>Yaşlı</th></tr>${VERI.mahalleler.map(m => `<tr><td>${kac(m.mahalle)}</td><td style="color:${RENK[m.risk_kademesi]}">${kac(m.risk_kademesi)}</td><td>${kac(m.zemin_duyarliligi)}</td><td>%${Math.round(m.yasli_orani * 100)}</td></tr>`).join("")}</table>`;
+      ${riskTablo}`;
   } else if (sekme === "merkez") {
     h = `<h2>Isınma merkezleri</h2>` + VERI.uyarilar.map(u => `<div class="uyari">${kac(u)}</div>`).join("") +
       VERI.merkezler.map(m => { const d = VERI.doluluk.find(x => x.merkez_id === m.merkez_id) || {iceride:0}; const o = d.iceride / m.kapasite;
         return `<div class="merkez"><b>${kac(m.ad)}</b><span>${kac(m.merkez_id)} · ${d.iceride} / ${m.kapasite} kişi · %${Math.round(o * 100)}</span><div class="cubuk"><div style="width:${Math.min(100, o * 100)}%;background:${dolulukRenk(o)}"></div></div></div>`; }).join("");
   } else if (sekme === "denetim") {
-    h = `<h2>Denetim kaydı</h2><p class="not">Kayıtlar sadece eklenir; silinmez, değiştirilmez.</p>` +
-      (denetim.length ? `<table><tr><th>Saat</th><th>Kim</th><th>İşlem</th></tr>${denetim.map(k => `<tr><td>${k.zaman}</td><td>${kac(k.kim)}</td><td>${kac(k.islem)}${k.bina_id ? " · " + kac(k.bina_id) : ""}</td></tr>`).join("")}</table>` : `<p class="not">Henüz kayıt yok. DEPREM'e geçince kilit açılır ve ilk kayıt düşer.</p>`);
+    const kayitlar = denetim.length
+      ? tablo(["Saat", "Kim", "İşlem"], denetim.map(k => [k.zaman, kac(k.kim), kac(k.islem) + (k.bina_id ? " · " + kac(k.bina_id) : "")]))
+      : `<p class="not">Henüz kayıt yok. DEPREM'e geçince kilit açılır ve ilk kayıt düşer.</p>`;
+    h = `<h2>Denetim kaydı</h2><p class="not">Kayıtlar sadece eklenir; silinmez, değiştirilmez.</p>` + kayitlar;
   } else {
     h = `<h2>Kamera · M01</h2><div class="kamera" id="kam"><div class="cizgi"></div><span class="sayac" id="kamSayac">İçeride ${dolulukM01.iceride}</span></div>
       <p class="not">Görüntü cihazda bulanıklaştırılır, diske yazılmaz. Sunucuya giden tek şey:</p><pre id="kamJson"></pre>`;
@@ -253,7 +279,16 @@ function panel() {
   $("panel").innerHTML = h;
   if (sekme === "kamera") kameraJson();
 }
-function kameraJson() { const p = $("kamJson"); if (p) p.textContent = JSON.stringify(dolulukM01, null, 2); const s = $("kamSayac"); if (s) s.textContent = `İçeride ${dolulukM01.iceride}`; }
+function kameraJson() {
+  const p = $("kamJson");
+  if (p) {
+    p.textContent = JSON.stringify(dolulukM01, null, 2);
+  }
+  const s = $("kamSayac");
+  if (s) {
+    s.textContent = `İçeride ${dolulukM01.iceride}`;
+  }
+}
 
 function katmanDugmeleri() {
   $("katmanlar").innerHTML = Object.keys(KATMAN_AD).map(k => `<button aria-pressed="${katman[k]}" data-k="${k}">${KATMAN_AD[k]}</button>`).join("");
@@ -264,8 +299,10 @@ function modDegistir(d) {
   if (d === deprem) return;
   deprem = d;
   if (d) {
-    denetim.push({zaman:sim(), kim:"AFAD-Koordinasyon", islem:"kilit_acildi", gerekce:"Afet ilanı"});
-    denetim.push({zaman:sim(), kim:"AFAD-Koordinasyon", islem:"okuma", bina_id:"tüm binalar", gerekce:"Arama kurtarma önceliklendirme"});
+    denetim.push(
+      {zaman:sim(), kim:"AFAD-Koordinasyon", islem:"kilit_acildi", gerekce:"Afet ilanı"},
+      {zaman:sim(), kim:"AFAD-Koordinasyon", islem:"okuma", bina_id:"tüm binalar", gerekce:"Arama kurtarma önceliklendirme"},
+    );
   } else denetim.push({zaman:sim(), kim:"AFAD-Koordinasyon", islem:"kilit_kapandi", gerekce:"Afet ilanı kaldırıldı"});
   ciz();
 }
@@ -297,11 +334,26 @@ const ADIMLAR = [
 ];
 let adim = 0;
 function sunumGoster() { $("sAdim").textContent = `Adım ${adim + 1} / ${ADIMLAR.length}`; $("sMetin").textContent = ADIMLAR[adim].m; $("sIleri").textContent = adim === ADIMLAR.length - 1 ? "Bitir" : "İleri"; ADIMLAR[adim].f(); }
-$("sunumAc").addEventListener("click", () => { adim = 0; $("sunum").classList.add("acik"); sunumGoster(); $("sIleri").focus(); });
-$("sKapat").addEventListener("click", () => $("sunum").classList.remove("acik"));
+const sunum = $("sunum");
+$("sunumAc").addEventListener("click", () => { adim = 0; sunum.show(); sunumGoster(); $("sIleri").focus(); });
+$("sKapat").addEventListener("click", () => sunum.close());
 $("sGeri").addEventListener("click", () => { if (adim > 0) { adim--; sunumGoster(); } });
-$("sIleri").addEventListener("click", () => { if (adim < ADIMLAR.length - 1) { adim++; sunumGoster(); } else $("sunum").classList.remove("acik"); });
-document.addEventListener("keydown", e => { if (!$("sunum").classList.contains("acik")) return; if (e.key === "ArrowRight") $("sIleri").click(); if (e.key === "ArrowLeft") $("sGeri").click(); if (e.key === "Escape") $("sKapat").click(); });
+$("sIleri").addEventListener("click", () => {
+  if (adim < ADIMLAR.length - 1) {
+    adim++;
+    sunumGoster();
+  } else {
+    sunum.close();
+  }
+});
+const TUSLAR = {ArrowRight: "sIleri", ArrowLeft: "sGeri", Escape: "sKapat"};
+document.addEventListener("keydown", e => {
+  if (!sunum.open || !TUSLAR[e.key]) {
+    return;
+  }
+  e.preventDefault();
+  $(TUSLAR[e.key]).click();
+});
 
 ciz();
 }
