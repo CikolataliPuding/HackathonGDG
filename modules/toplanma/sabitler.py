@@ -8,11 +8,23 @@ Rol 4 isterse bunları config.py'ye taşıyabilir.
 ARAMA_YARICAPI_M = 4000          # Erzincan merkezinden bu yarıçapta mahalle ve merkez aranır
 EN_FAZLA_MERKEZ = 25             # Harita okunur kalsın diye merkeze en yakın N merkez tutulur
 
+# --- Kameranın temsil ettiği merkez (issue #9) --------------------------------
+# Kamera (Rol 1) varsayılan olarak KAMERA_MERKEZ_ID'yi sayar. OSM modunda kimlikler uzaklık sırasına
+# göre verildiği için M01 başka binaya denk gelebiliyordu. Buraya demoda kameranın temsil edeceği
+# binanın OSM adı (ya da adının bir parçası) yazılırsa o bina HER ZAMAN bu kimliği alır, diğerleri
+# M02'den başlar. None ise eski davranış: merkeze en yakın bina M01.
+KAMERA_MERKEZ_ID = "M01"
+KAMERA_MERKEZI_ADI = None          # örn. "Atatürk İlkokulu" — ekip karar verince doldurulacak
+
 # --- Isınma merkezi kapasitesi -------------------------------------------------
 # Bina taban alanı biliniyorsa: kapasite = alan / KISI_BASINA_M2. Acil barınmada kişi başına
 # ~2 m² kaba bir yoğunluk varsayımıdır (yatma alanı değil, kısa süreli sığınma).
 KISI_BASINA_M2 = 2.0
-KAPASITE_ALT, KAPASITE_UST = 50, 1500
+KAPASITE_ALT = 50
+# Tür bazlı üst sınır (issue #13). OSM'de okul alanı çoğunlukla bahçe dahil ARAZİDİR, bina değil;
+# alan/2 m² ile 1.500'e kadar şişiyordu. Sınırlar kaba varsayım: okul ~10–15 derslik, cami bir
+# mahalle camisi, kapalı spor salonu bir ilçe salonu. Sunumda "varsayım" diye anılmalı.
+KAPASITE_UST = {"okul": 400, "cami": 300, "spor_salonu": 800, "diger": 100}
 # Alan yoksa tür bazlı sabit (CLAUDE.md 7.3). Kaba varsayım.
 VARSAYILAN_KAPASITE = {"okul": 300, "cami": 150, "spor_salonu": 500, "diger": 100}
 

@@ -26,17 +26,30 @@ def yasli_orani(mahalle: str) -> float:
     return sabitler.YASLI_ORANI.get(mahalle, sabitler.VARSAYILAN_YASLI_ORANI)
 
 
+def yasli_bileseni_dahil() -> bool:
+    """Issue #14: mahalle bazında yaş verisi yoksa herkese aynı Türkiye ortalaması düşer ve bileşen
+    mahalleleri ayırmaz, sadece gürültü ekler. O durumda puandan çıkarılır."""
+    return bool(sabitler.YASLI_ORANI)
+
+
 def _sinirla(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
-def risk_puani(ruzgar_sogugu: float, yasli: float, hasar_olasiligi: float, taban_hasar: float) -> float:
-    """0–1 arası ağırlıklı puan. Her bileşen kendi tavanına göre 0–1'e normalize edilir."""
+def risk_puani(ruzgar_sogugu: float, yasli: float, hasar_olasiligi: float, taban_hasar: float,
+               yasli_dahil: bool = True) -> float:
+    """0–1 arası ağırlıklı puan. Her bileşen kendi tavanına göre 0–1'e normalize edilir.
+
+    yasli_dahil=False ise yaşlı bileşeninin ağırlığı sıfırlanır, kalanlar toplamı 1 olacak şekilde ölçeklenir.
+    """
+    w = dict(sabitler.RISK_AGIRLIK)
+    if not yasli_dahil:
+        w["yasli"] = 0.0
+    toplam = sum(w.values())
     soguk = _sinirla(ruzgar_sogugu / sabitler.SOGUK_TAVAN_C)  # ikisi de negatif -> pozitif oran
     yasli_n = _sinirla(yasli / sabitler.YASLI_TAVAN)
     hasar_n = _sinirla(hasar_olasiligi / taban_hasar) if taban_hasar else 0.0
-    w = sabitler.RISK_AGIRLIK
-    return w["soguk"] * soguk + w["yasli"] * yasli_n + w["hasar"] * hasar_n
+    return (w["soguk"] * soguk + w["yasli"] * yasli_n + w["hasar"] * hasar_n) / toplam
 
 
 def kademe(puan: float) -> str:

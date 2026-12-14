@@ -99,23 +99,27 @@ def _tur(satir) -> str | None:
         din = _deger(satir, "religion")
         # Türkiye'de etiketsiz ibadethanelerin çoğu cami; din etiketi varsa ve muslim değilse ele.
         return "cami" if din in (None, "muslim") else None
-    if leisure in ("sports_centre", "sports_hall"):
+    if leisure == "sports_hall":
+        return "spor_salonu"
+    # sports_centre açık saha olabilir; açık sahada kimse ısınamaz (issue #13). Sadece bina etiketliyse.
+    if leisure == "sports_centre" and _deger(satir, "building") not in (None, "no"):
         return "spor_salonu"
     return None
 
 
-def _kapasite(tur: str, alan_m2: float) -> int:
-    """Alan varsa alan/KISI_BASINA_M2 (sınırlı), yoksa tür bazlı sabit. Kaba varsayım."""
+def kapasite(tur: str, alan_m2: float) -> int:
+    """Alan varsa alan/KISI_BASINA_M2, yoksa tür bazlı sabit; her durumda tür üst sınırıyla kırpılır."""
+    ust = sabitler.KAPASITE_UST[tur]
     if alan_m2 > 0:
-        k = int(alan_m2 / sabitler.KISI_BASINA_M2)
-        return max(sabitler.KAPASITE_ALT, min(k, sabitler.KAPASITE_UST))
-    return sabitler.VARSAYILAN_KAPASITE[tur]
+        return max(sabitler.KAPASITE_ALT, min(int(alan_m2 / sabitler.KISI_BASINA_M2), ust))
+    return min(sabitler.VARSAYILAN_KAPASITE[tur], ust)
 
 
 def merkezleri_cek(yenile: bool = False) -> list[dict] | None:
     """merkezler.json şemasındaki liste (merkez_id hariç) ya da None."""
     if not yenile and (onbellek := _cache_oku(MERKEZ_CACHE)) is not None:
-        return onbellek
+        # Eski önbellek eski kapasite kuralıyla yazılmış olabilir: kapasite her okumada yeniden hesaplanır.
+        return [{**m, "kapasite": kapasite(m["tur"], m.get("alan_m2", 0))} for m in onbellek]
     try:
         import osmnx as ox
 
@@ -139,7 +143,7 @@ def merkezleri_cek(yenile: bool = False) -> list[dict] | None:
         ad = _deger(satir, "name") or f"İsimsiz {tur.replace('_', ' ')}"
         adaylar.append({
             "ad": str(ad), "tur": tur, "lat": round(nokta.y, 6), "lon": round(nokta.x, 6),
-            "kapasite": _kapasite(tur, alan), "alan_m2": round(alan),
+            "kapasite": kapasite(tur, alan), "alan_m2": round(alan),
         })
 
     if not adaylar:

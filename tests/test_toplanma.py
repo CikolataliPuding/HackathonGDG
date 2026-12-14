@@ -6,6 +6,14 @@ from modules.ortak.schemas import dogrula
 from modules.toplanma import atama, osm, risk, sabitler, zemin
 
 
+@pytest.fixture(autouse=True)
+def _izole_shared(monkeypatch, tmp_path):
+    """Testler bilgisayardaki data/shared/ çıktılarını okumasın: oku_json hep mock'a düşer."""
+    from modules.ortak import io
+
+    monkeypatch.setattr(io, "SHARED_DIR", tmp_path / "shared")
+
+
 # --- zemin -------------------------------------------------------------------
 def test_ad_normalizasyonu_turkce_harfler():
     assert zemin.normalize_ad("İnönü Mahallesi") == zemin.normalize_ad("inönü")
@@ -122,7 +130,7 @@ def test_osm_merkez_ayristirma(monkeypatch, tmp_path):
     turler = sorted(m["tur"] for m in sonuc)
     assert turler == ["cami", "okul", "spor_salonu"]  # kilise elendi
     okul = next(m for m in sonuc if m["tur"] == "okul")
-    assert sabitler.KAPASITE_ALT <= okul["kapasite"] <= sabitler.KAPASITE_UST and okul["alan_m2"] > 0
+    assert sabitler.KAPASITE_ALT <= okul["kapasite"] <= sabitler.KAPASITE_UST["okul"] and okul["alan_m2"] > 0
     cami = next(m for m in sonuc if m["tur"] == "cami")
     assert cami["ad"] == "İsimsiz cami" and cami["kapasite"] == sabitler.VARSAYILAN_KAPASITE["cami"]
     assert (tmp_path / "m.json").exists()
@@ -185,8 +193,15 @@ def _toplam_km(atamalar):
     return sum(a["kisi"] * a["mesafe_m"] for a in atamalar) / 1000
 
 
+def _cozucu_yoksa_atla():
+    """Issue #15: PuLP kurulu ama çalışan çözücü yoksa optimal testleri atlanır."""
+    pulp = pytest.importorskip("pulp")
+    if not pulp.listSolvers(onlyAvailable=True):
+        pytest.skip("PuLP var ama çalışan çözücü yok")
+
+
 def test_optimal_acgozluden_kisa_ve_kritigi_korur():
-    pytest.importorskip("pulp")
+    _cozucu_yoksa_atla()
     from modules.toplanma.atama_optimal import ata_optimal
 
     # A ile B ikisi de M1'e yakın; A önce gelirse açgözlü M1'i doldurur, B uzak M2'ye gider.
@@ -202,7 +217,7 @@ def test_optimal_acgozluden_kisa_ve_kritigi_korur():
 
 
 def test_optimal_once_kritigi_yerlestirir():
-    pytest.importorskip("pulp")
+    _cozucu_yoksa_atla()
     from modules.toplanma.atama_optimal import ata_optimal
 
     merkezler = [_merkez("M1", 39.751, 39.49, 100)]  # 90 yer
@@ -257,3 +272,112 @@ def test_sinir_mahalle_kaydina_eklenir(monkeypatch):
     kizilay = next(m for m in liste if m["mahalle"] == "Kızılay")
     assert kaynak == "osm" and kizilay["sinir"] == poligon
     assert all("sinir" not in m for m in liste if m["mahalle"] != "Kızılay")  # yoksa alan hiç yazılmaz
+
+
+# --- Issue #12: Rol 2 çıktısı gelince nüfus çökmesin ---------------------------
+def test_kismi_sayac_toplami_varsayilanin_altina_dusurmez():
+    from modules.toplanma import run
+
+    assert run.mahalle_nufusu(None) == (sabitler.VARSAYILAN_MAHALLE_NUFUSU, "varsayilan")
+    assert run.mahalle_nufusu(128) == (sabitler.VARSAYILAN_MAHALLE_NUFUSU, "varsayilan_alt_sinir")
+    buyuk = sabitler.VARSAYILAN_MAHALLE_NUFUSU + 500
+    assert run.mahalle_nufusu(buyuk) == (buyuk, "sayac")
+
+
+def test_rol2_ciktisi_gelince_barinma_ihtiyaci_azalmaz(monkeypatch):
+    """Issue #12'deki senaryo: önce binalar.json yok, sonra Rol 2'nin birkaç binası var."""
+    from modules.toplanma import run
+
+    def calistir(binalar):
+        yazilan = {}
+        monkeypatch.setattr(run, "bina_ozeti", lambda: binalar)
+        monkeypatch.setattr(run, "yaz_json", lambda ad, veri: yazilan.setdefault(ad, veri))
+        run.main(cevrimdisi=True)
+        return sum(m["barinma_ihtiyaci"] for m in yazilan["mahalleler.json"]["mahalleler"])
+
+    once = calistir(({}, {}, "varsayilan"))
+    sonra = calistir(({"kızılay": 128, "atatürk": 40}, {}, "binalar_shared"))  # birkaç bina
+    assert sonra >= once
+
+
+# --- Issue #13: kapasite şişmesin, açık saha alınmasın ------------------------
+def test_buyuk_okul_arazisi_tur_sinirini_asmaz():
+    assert osm.kapasite("okul", 20_000) == sabitler.KAPASITE_UST["okul"]  # 20.000 m² arazi -> 400, 10.000 değil
+    assert osm.kapasite("spor_salonu", 50_000) == sabitler.KAPASITE_UST["spor_salonu"]
+    assert osm.kapasite("cami", 0) == sabitler.VARSAYILAN_KAPASITE["cami"]
+
+
+def test_acik_spor_sahasi_alinmaz():
+    satir = {"leisure": "sports_centre", "building": None}
+    assert osm._tur(satir) is None
+    assert osm._tur({"leisure": "sports_centre", "building": "yes"}) == "spor_salonu"
+    assert osm._tur({"leisure": "sports_hall"}) == "spor_salonu"
+
+
+def test_eski_onbellek_yeni_kapasiteyle_okunur(monkeypatch, tmp_path):
+    import json
+
+    yol = tmp_path / "m.json"
+    yol.write_text(json.dumps([{"ad": "Eski Okul", "tur": "okul", "lat": 39.75, "lon": 39.49,
+                                "kapasite": 1500, "alan_m2": 30_000}]), encoding="utf-8")
+    monkeypatch.setattr(osm, "MERKEZ_CACHE", yol)
+    assert osm.merkezleri_cek()[0]["kapasite"] == sabitler.KAPASITE_UST["okul"]
+
+
+# --- Issue #14: mahalle yaş verisi yoksa yaşlı bileşeni puanda değil ----------
+def test_yasli_verisi_yoksa_bilesen_puandan_cikar(monkeypatch):
+    monkeypatch.setattr(sabitler, "YASLI_ORANI", {})
+    assert risk.yasli_bileseni_dahil() is False
+    # yaşlı oranı ne olursa olsun puan değişmez
+    a = risk.risk_puani(-24, 0.05, 0.35, 0.35, yasli_dahil=False)
+    b = risk.risk_puani(-24, 0.25, 0.35, 0.35, yasli_dahil=False)
+    assert a == pytest.approx(b)
+    assert 0 <= a <= 1
+
+
+def test_yasli_verisi_varsa_bilesen_puanda(monkeypatch):
+    monkeypatch.setattr(sabitler, "YASLI_ORANI", {"Kızılay": 0.2})
+    assert risk.yasli_bileseni_dahil() is True
+    assert risk.risk_puani(-24, 0.25, 0.35, 0.35) > risk.risk_puani(-24, 0.05, 0.35, 0.35)
+
+
+def test_ciktida_yasli_bileseni_isaretli(monkeypatch):
+    from modules.toplanma import run
+
+    yazilan = {}
+    monkeypatch.setattr(run, "yaz_json", lambda ad, veri: yazilan.setdefault(ad, veri))
+    run.main(cevrimdisi=True)
+    m = yazilan["mahalleler.json"]
+    assert m["meta"]["yasli_bileseni"].startswith("puana katılmadı")
+    assert all(x["yasli_orani_puanda"] is False for x in m["mahalleler"])
+
+
+# --- Issue #9: kameranın merkezi sabit kimlik alır -----------------------------
+def _osm_adaylari():
+    # merkeze uzaklık sırası: Yakın Okul, Orta Cami, Uzak İlkokulu
+    return [
+        {"ad": "Uzak Atatürk İlkokulu", "tur": "okul", "lat": 39.80, "lon": 39.49, "kapasite": 300, "alan_m2": 0},
+        {"ad": "Yakın Okul", "tur": "okul", "lat": 39.7501, "lon": 39.49, "kapasite": 300, "alan_m2": 0},
+        {"ad": "Orta Cami", "tur": "cami", "lat": 39.76, "lon": 39.49, "kapasite": 150, "alan_m2": 0},
+    ]
+
+
+def test_kamera_merkezi_secilince_hep_m01(monkeypatch):
+    from modules.toplanma import merkezler
+
+    monkeypatch.setattr(osm, "merkezleri_cek", lambda yenile=False: _osm_adaylari())
+    monkeypatch.setattr(sabitler, "KAMERA_MERKEZI_ADI", "ataturk ilkokulu")  # harf/büyüklük duyarsız
+    liste, kaynak = merkezler.merkezleri_hazirla()
+    kimlik = {m["merkez_id"]: m["ad"] for m in liste}
+    assert kaynak == "osm" and kimlik["M01"] == "Uzak Atatürk İlkokulu"
+    assert kimlik["M02"] == "Yakın Okul" and kimlik["M03"] == "Orta Cami"
+    assert len(kimlik) == len(liste)  # kimlik tekrarı yok
+
+
+def test_kamera_merkezi_secilmezse_en_yakin_m01(monkeypatch):
+    from modules.toplanma import merkezler
+
+    monkeypatch.setattr(osm, "merkezleri_cek", lambda yenile=False: _osm_adaylari())
+    monkeypatch.setattr(sabitler, "KAMERA_MERKEZI_ADI", None)
+    liste, _ = merkezler.merkezleri_hazirla()
+    assert liste[0]["merkez_id"] == "M01" and liste[0]["ad"] == "Yakın Okul"

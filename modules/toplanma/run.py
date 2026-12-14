@@ -72,6 +72,17 @@ def bina_ozeti() -> tuple[dict[str, int], dict[str, int], str]:
     return {k: round(v) for k, v in toplam.items()}, verisiz, "binalar_shared"
 
 
+def mahalle_nufusu(sayac_toplami: int | None) -> tuple[int, str]:
+    """(nüfus, kaynak). Issue #12: Rol 2 mahalle başına sadece birkaç bina üretir; bu binaların
+    toplamı mahallenin tamamı değildir. Bu yüzden varsayılan mahalle nüfusu alt sınırdır:
+    sayaç toplamı onu aşarsa (mahallenin büyük kısmı kapsanıyorsa) sayaç kullanılır."""
+    if sayac_toplami is None:
+        return sabitler.VARSAYILAN_MAHALLE_NUFUSU, "varsayilan"
+    if sayac_toplami > sabitler.VARSAYILAN_MAHALLE_NUFUSU:
+        return sayac_toplami, "sayac"
+    return sabitler.VARSAYILAN_MAHALLE_NUFUSU, "varsayilan_alt_sinir"
+
+
 def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     if yenile:
         osm.mahalleleri_cek(yenile=True)
@@ -82,20 +93,22 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     konumlar, mahalle_kaynagi = mahalle_konumlari(cevrimdisi)
     nufuslar, verisizler, nufus_kaynagi = bina_ozeti()
     ruzgar_sogugu = round(risk.ruzgar_sogugu_c(config.HAVA_SICAKLIK_C, config.HAVA_RUZGAR_KMH), 1)
+    yasli_dahil = risk.yasli_bileseni_dahil()
 
     mahalleler = []
     for k in konumlar:
         z = zemin.zemin_bilgisi(k["mahalle"])
         yasli = risk.yasli_orani(k["mahalle"])
-        puan = risk.risk_puani(ruzgar_sogugu, yasli, z["hasar_olasiligi"], config.TABAN_HASAR_OLASILIGI)
+        puan = risk.risk_puani(ruzgar_sogugu, yasli, z["hasar_olasiligi"], config.TABAN_HASAR_OLASILIGI,
+                               yasli_dahil=yasli_dahil)
         anahtar = zemin.normalize_ad(k["mahalle"])
-        nufus = nufuslar.get(anahtar, sabitler.VARSAYILAN_MAHALLE_NUFUSU)
+        nufus, nufus_k = mahalle_nufusu(nufuslar.get(anahtar))
         mahalleler.append({
             "mahalle": k["mahalle"], **z,
-            "yasli_orani": yasli, "ruzgar_sogugu_c": ruzgar_sogugu,
+            "yasli_orani": yasli, "yasli_orani_puanda": yasli_dahil, "ruzgar_sogugu_c": ruzgar_sogugu,
             "risk_kademesi": risk.kademe(puan), "risk_puani": round(puan, 3),
             "nufus_tahmini": nufus,
-            "nufus_kaynagi": "sayac" if anahtar in nufuslar else "varsayilan",
+            "nufus_kaynagi": nufus_k,
             "verisiz_bina_sayisi": verisizler.get(anahtar, 0),
             # Varsayım: hasarlı binadaki kişiler merkeze gider (beklenen değer).
             "barinma_ihtiyaci": round(nufus * z["hasar_olasiligi"]),
@@ -130,7 +143,11 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
         "mahalle_konum": mahalle_kaynagi, "merkezler": merkez_kaynagi,
         "nufus": nufus_kaynagi, "doluluk": doluluk_kaynagi, "atama_yontemi": atama_yontemi,
     }
-    ortak_meta = {"sentetik": sentetik, "kaynaklar": kaynaklar}
+    ortak_meta = {
+        "sentetik": sentetik, "kaynaklar": kaynaklar,
+        "yasli_bileseni": "puanda" if yasli_dahil else
+        "puana katılmadı: mahalle yaş verisi yok (yasli_orani = TÜİK 2025 Türkiye geneli %11,1)",
+    }
 
     ciktilar = {
         "mahalleler.json": {"meta": meta("rol3", **ortak_meta), "mahalleler": mahalleler},
