@@ -16,19 +16,23 @@
 - Etiket: her saat için `dolu: 0/1`.
 - Çıktı `data/raw/` altına (repoya girmez).
 
-## Ek alanlar: "veri yoksa gri" (Rol 4 ile anlaşıldı)
+## "Veri yoksa gri" (Rol 4 main'e ekledi, CLAUDE.md 4.1 / 5.2.6 / 7.2.8)
 
-`binalar.json` içindeki her binaya iki alan eklenir (alan eklemek sözleşmeye uygun, şema `extra="allow"`):
+Sayaç verisi olmayan ya da tahmin üretilemeyen bina `binalar` yerine ayrı `verisiz_binalar` listesine yazılır:
 
-| Alan | Değerler | Anlamı |
-|---|---|---|
-| `veri_durumu` | `"guncel"` / `"eski"` / `"yok"` | Bu binanın sayaç verisinin durumu |
-| `veri_yasi_dk` | int ya da `null` | Son sayaç okuması `config.DEPREM_ZAMANI`'ndan kaç dakika önce. `"yok"` ise `null` |
+```json
+{"bina_id": "B901", "lat": 39.7495, "lon": 39.494, "mahalle": "Kızılay",
+ "daire_sayisi": 12, "hasar_olasiligi": 0.35, "neden": "sayac_verisi_yok"}
+```
 
-- `"guncel"` / `"eski"` eşiği `config.py`'ye konur (Rol 4'ten istenecek), modüle gömülmez.
-- `"yok"` olan binaya `kisi_min = kisi_max = 0` **yazılmaz**; "veri yok, insan olmadığı anlamına gelmez". Bunun yerine geniş bir varsayılan aralık (daire sayısı × ortalama hane × genel doluluk oranı) ve düşük `guven` yazılır.
-- Arayüz griyi `veri_durumu == "yok"` alanına göre verir, kişi sayısına göre değil.
-- Sentetik üretici bazı evlerde sayaç kesintisi ya da eski okuma üretir; böylece demoda gri binalar da görünür.
+- Kişi alanı **yok**: `kisi_*` yazılmaz, `0` da yazılmaz (şema `VerisizBina` reddeder).
+- `neden`: `"sayac_verisi_yok"` / `"sayac_arizali"` / `"abonelik_yok"`.
+- Bir bina iki listede birden olamaz (şema kontrol eder).
+- Afet ilanı yoksa iki liste de boş.
+- Sentetik üretici bina oluştururken binaların ~%10'unu bilerek verisiz bırakır, `neden` değerlerinin üçünü de kullanır; böylece demoda gri binalar görünür.
+- Model tarafı: bir binanın tahmin üretilemeyen (verisi tamamen eksik) dairesi varsa o bina da `verisiz_binalar`'a düşer; kısmi tahmin yazılmaz.
+
+Not: Sprint 0'ın ilk taslağındaki `veri_durumu` / `veri_yasi_dk` önerisi kullanılmıyor; ekip tasarımı yukarıdaki.
 
 ## Sonuçları
 
