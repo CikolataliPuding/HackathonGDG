@@ -2,6 +2,23 @@
 
 **Karar: Etiketli sentetik veri. `meta.sentetik = true`.**
 
+**Güncelleme (16:30): sentetik + LCL.** Eğitim ve doğruluk (F1) etiketli sentetik veride kalır; demodaki
+binaların tüketimi gerçek Londra kış eğrilerinden (LCL) gelir. `binalar.json` → `meta.veri_kaynagi =
+"lcl_tuketim+sentetik_etiket"`. LCL dosyaları yoksa sentetiğe düşülür. Ayrıntı: `modules/sayac/lcl.py`.
+
+| Kriter (ağırlık) | Sentetik | LCL (Londra) | ECO (İsviçre) | IDEAL (İngiltere) |
+|---|---|---|---|---|
+| Gerçek doluluk etiketi (25) | 1 | 1 | 4 (tablet + PIR; uyku ayrı yok) | 1 |
+| Gerçek tüketim eğrisi (15) | 1 | 5 | 5 (1 Hz) | 5 |
+| Kış / gece senaryosu (10) | 4 | 5 (Ara–Şub) | 4 (Kas–Oca) | 4 |
+| Bugün erişim (15) | 5 | 3 (aralık isteğiyle ~5 MB/parça) | 2 (proje sayfası 500, arşivde lisans onayı) | 2 (16 GB) |
+| 18:00'e kadar entegrasyon (25) | 5 | 3 | 2 | 1 |
+| Hane sayısı (10) | 3 (434, sentetik) | 5 (5.567) | 1 (5–6) | 4 (255) |
+| **Puan / 100** | **62** | **64** | **61** | **47** |
+
+LCL'de kurala dayalı yaklaşık etiketle F1 **hesaplanmaz**: model akşam aktivitesine baktığı için kuralı geri
+bulur, sayı anlamsız olur. Gerçek veride doğrulama ancak ECO'nun etiketleriyle yapılabilir (sonraki adım).
+
 ## Denenen kaynaklar
 
 | Kaynak | Durum | Neden kullanılmadı |

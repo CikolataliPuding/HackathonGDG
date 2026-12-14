@@ -138,6 +138,7 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `veri_yasi_dk` / `veri_durumu` (#26): tahminin dayandığı son sayaç okumasının deprem anından kaç dakika önce geldiği ve `"guncel" | "eski"` (eşik `config.VERI_ESKI_ESIK_DK`). Bu **verinin yaşıdır, hayatta kalma süresi değildir**; arayüzde "x dk önceki veri" diye gösterilir. Model deprem gecesini sadece o ana kadar gelmiş veriyle tahmin eder. `verisiz_binalar`'da `veri_durumu: "yok"`, `veri_yasi_dk` yazılmaz. İki alan da eski dosyalarla uyum için isteğe bağlıdır.
 - `meta.kilit_bitis`: acil durum kilidinin kendiliğinden kapanacağı saat (Bölüm 5.1.5). Bu saat geçtiyse okuyan taraf binaları **göstermez**; arayüz ayrıca `modules.sayac.kilit.acik_mi()` ile kilidin güncel durumuna bakar.
 - `meta.dogrulama`: modelin sentetik veri üzerindeki doğrulama sonuçları (sunumdaki tek sayı `f1_makro`).
+- `meta.veri_kaynagi`: bina tahminlerinin tüketim kaynağı: `"lcl_tuketim+sentetik_etiket"` (gerçek Londra eğrileri, model sentetik etiketle eğitildi) ya da `"sentetik"`. Etiketler sentetik olduğu için iki durumda da `meta.sentetik = true` kalır.
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
 
 ### 4.2 `denetim_kaydi.json` (Rol 2 yazar)

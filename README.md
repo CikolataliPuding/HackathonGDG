@@ -34,6 +34,10 @@ Modüller birbirini sadece `data/shared/` altındaki JSON'lar üzerinden görür
 # 1) Toplanma: zemin, ısınma merkezleri, risk, atama (OSM'ye gitmeden)
 python -m modules.toplanma.run --cevrimdisi
 
+# 2a) (İsteğe bağlı, bir kez, internetle) gerçek Londra kış tüketim eğrileri (~25 MB, data/raw/lcl/).
+#     Yoksa sayaç sentetik tüketimle çalışır. Model her durumda sentetik etiketle eğitilir.
+python -m modules.sayac.lcl --indir
+
 # 2) Sayaç: normal günde binalar boş yayınlanır (gizlilik).
 #    Afet ilanı kilidi açar, bina aralıklarını yayınlar ve hemen döner; kilit 120 dk sonra
 #    kendiliğinden kapanır (arka plandaki izleyici binalar.json'ı boşaltır,

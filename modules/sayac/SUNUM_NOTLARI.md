@@ -9,6 +9,15 @@
 Sadece "dolu" sınıfının F1'i 0.95; ama evlerin çoğu dolu olduğu için bu sayı şişkin.
 Makro F1 boş evleri bulmayı da ölçtüğü için dürüst olan budur.
 
+## Veri: ne gerçek, ne sentetik?
+
+- Demodaki binaların tüketimi **gerçek**: Londra'daki akıllı sayaç verisinden (Low Carbon London, 5.567 hane,
+  CC BY 4.0) 127 hanenin kış gecelerinden alınmış 28 günlük eğriler, sentetik dairelere atanmış.
+- Etiket (evde kimse var mı?) **sentetik**: gerçek veri setinde böyle bir bilgi yok. Doğruluk sayısı
+  (makro F1 0,87) etiketli sentetik veride ölçüldü; gerçek Londra verisinde doğruluk iddia edilmez.
+- Söylenecek cümle: *"Model gerçek Londra sayaç eğrileri üzerinde çalışıyor; doğruluğu etiketli sentetik veride
+  ölçtük. Gerçek etiketli veriyle (ör. ETH Zürih ECO) doğrulamak sıradaki adım."*
+
 ## Gece tuzağı (en güçlü hikâye)
 
 | Yaklaşım | Makro F1 |

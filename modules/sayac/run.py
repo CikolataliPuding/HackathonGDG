@@ -26,7 +26,7 @@ import time
 import config
 from modules.ortak.io import CACHE_DIR, KOK, SHARED_DIR, meta, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
-from modules.sayac import kilit, model
+from modules.sayac import kilit, lcl, model, veri
 
 YAYIN_KIM = "sayac.run"
 YAYIN_GEREKCE = "Koordinasyon arayüzüne yayın"
@@ -44,9 +44,31 @@ def _varsayilan_hasar() -> float:
     return round(config.TABAN_HASAR_OLASILIGI * config.ZEMIN_AGIRLIGI["orta"], 3)
 
 
+VERI_KAYNAGI = "otomatik"   # "otomatik" (LCL varsa LCL), "lcl" ya da "sentetik"
+
+
+def _tahmin_verisi(t):
+    """Bina tahmininin yapılacağı tüketim: gerçek LCL eğrileri (varsa) ya da sentetik.
+
+    LCL yoksa ya da okunamazsa sessizce sentetiğe düşer; internetsiz demo bozulmaz.
+    """
+    if VERI_KAYNAGI == "sentetik" or (VERI_KAYNAGI == "otomatik" and not lcl.mevcut_mu()):
+        return None
+    try:
+        return lcl.tahmin_tablolari(t)
+    except Exception as e:  # noqa: BLE001 - LCL isteğe bağlı; hata demoyu durdurmamalı
+        print(f"[sayac] UYARI: LCL kullanılamadı ({e}); sentetik tüketimle devam")
+        return None
+
+
 def tahmin_uret() -> dict:
-    """Modeli çalıştırır, hasar olasılığını ekler, sonucu kilidin özel deposuna koyar."""
-    sonuc = model.egit_ve_tahmin_et()
+    """Modeli çalıştırır, hasar olasılığını ekler, sonucu kilidin özel deposuna koyar.
+
+    Eğitim ve doğruluk her zaman etiketli sentetik veride; binaların tahmini LCL varsa gerçek
+    Londra kış eğrilerinden (bkz. modules/sayac/lcl.py).
+    """
+    t = veri.yukle()
+    sonuc = model.egit_ve_tahmin_et(t, _tahmin_verisi(t))
     hasar, vh = _hasar_olasiliklari(), _varsayilan_hasar()
     for df in (sonuc["binalar"], sonuc["verisiz_binalar"]):
         if len(df):
@@ -67,6 +89,7 @@ def binalar_dosyasi(afet_ilani: bool, okunan: dict | None = None, metrikler: dic
     if kilit_bitis:
         m["kilit_bitis"] = kilit_bitis      # arayüz bu saatten sonra binaları göstermemeli
     if metrikler:
+        m["veri_kaynagi"] = (lcl.ETIKET if metrikler.get("tahmin_kaynagi") == "lcl" else "sentetik")
         m["dogrulama"] = {"f1": metrikler["test_geceleri"]["f1"],
                           "f1_makro": metrikler["test_geceleri"]["f1_makro"],
                           "aralik_kapsama": metrikler["aralik_kapsama"]["gerceklesen"]}
@@ -162,9 +185,13 @@ def main() -> None:
     p.add_argument("--izleyicisiz", action="store_true", help="--afet sonrası arka plan izleyicisini başlatma")
     p.add_argument("--beklemeden", action="store_true", help=argparse.SUPPRESS)  # eski ad; artık varsayılan
     p.add_argument("--yayinlamadan", action="store_true", help=argparse.SUPPRESS)  # izleyici: model yeniden çalışmasın
+    p.add_argument("--kaynak", choices=["otomatik", "lcl", "sentetik"], default="otomatik",
+                   help="bina tahmininin tüketim kaynağı (eğitim her zaman sentetik etiketle)")
     p.add_argument("--kim", default="AFAD-Koordinasyon")
     p.add_argument("--gerekce", default="Afet ilanı")
     a = p.parse_args()
+    global VERI_KAYNAGI
+    VERI_KAYNAGI = a.kaynak
 
     if a.sifirla:
         if kilit.acik_mi():
