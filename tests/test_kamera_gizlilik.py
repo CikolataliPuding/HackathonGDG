@@ -185,3 +185,58 @@ def test_profil_cascade_dosyasi_var():
     import cv2
 
     assert not cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml").empty()
+
+
+# --- Demo görünümü (Adım 3) ----------------------------------------------------------
+
+_JSON = '{\n  "merkezler": [\n    {"merkez_id": "M01", "iceride": 5}\n  ]\n}'
+
+
+def _duz_kare(h=360, w=640):
+    return np.full((h, w, 3), 100, np.uint8)
+
+
+def test_demo_boyut_ve_girdi_degismez():
+    kare = _duz_kare()
+    once = kare.copy()
+    gorunum = g.demo_ciz(kare, 180, 5, 7, 2, _JSON)
+    assert gorunum.shape == (g.DEMO_MIN_YUKSEKLIK, 640 + g.DEMO_PANEL_GENISLIK, 3)
+    assert np.array_equal(kare, once), "demo_ciz girdi kareyi değiştirmemeli"
+    # Şeritler ve çizgi dışında sol taraf kareyle aynı kalmalı
+    assert np.array_equal(gorunum[100:170, 50:600], kare[100:170, 50:600])
+
+
+def test_demo_yatay_ve_dikey_cizgi():
+    kirmizi = np.array(g.DEMO_CIZGI)
+    yatay = g.demo_ciz(_duz_kare(), 200, 0, 0, 0, _JSON)
+    assert (yatay[200, 10:630] == kirmizi).all()
+    dikey = g.demo_ciz(_duz_kare(), 200, 0, 0, 0, _JSON, cizgi_yonu="dikey", cizgi_x=400)
+    assert (dikey[g.DEMO_SAYAC_SERIDI : 360 - g.DEMO_NOT_SERIDI, 400] == kirmizi).all()
+    assert not (dikey[200, 10:390] == kirmizi).all(axis=1).any(), "dikey modda yatay çizgi olmamalı"
+    varsayilan = g.demo_ciz(_duz_kare(), 200, 0, 0, 0, _JSON, cizgi_yonu="dikey")
+    assert (varsayilan[150, 320] == kirmizi).all(), "cizgi_x verilmezse kare ortası"
+
+
+def test_demo_yazilar_cizilir():
+    gorunum = g.demo_ciz(_duz_kare(), 180, 5, 7, 2, _JSON)
+    panel = gorunum[:, 640:]
+    assert len(np.unique(panel.reshape(-1, 3), axis=0)) > 3, "sağ panelde yazı yok"
+    sayac = gorunum[: g.DEMO_SAYAC_SERIDI, :640]
+    assert len(np.unique(sayac.reshape(-1, 3), axis=0)) > 3, "sayaç şeridinde yazı yok"
+
+
+def test_demo_uzun_kare_ve_uzun_json():
+    uzun_json = "{\n" + "\n".join(f'  "alan_{i}": "{"x" * 80}",' for i in range(100)) + "\n}"
+    gorunum = g.demo_ciz(_duz_kare(h=600), 300, 1, 1, 0, uzun_json)
+    assert gorunum.shape[0] == 600, "kare uzunsa pencere kare boyunda olmalı"
+    satirlar = g._json_satirlari(uzun_json, 40, 10)
+    assert len(satirlar) == 10 and satirlar[-1] == "…" and all(len(s) <= 40 for s in satirlar)
+
+
+def test_demo_pillow_yoksa_ascii_ile_cizer(monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setattr(g, "_panel_onbellek", {})
+    gorunum = g.demo_ciz(_duz_kare(), 180, 5, 7, 2, _JSON)
+    assert len(np.unique(gorunum[: g.DEMO_SAYAC_SERIDI, :640].reshape(-1, 3), axis=0)) > 3

@@ -39,6 +39,24 @@ GAUSS_MIN_CEKIRDEK = 31  # Gauss çekirdeği en az bu; büyük bölgelerde bölg
 BAS_ORANI = 0.25  # kişi kutusunun üstten bu oranı baş bölgesi sayılır
 BAS_MIN_YUKSEKLIK = 40  # piksel; uzaktaki (küçük) kişilerde baş bölgesi bundan kısa olmaz
 
+# Demo görünümü (renkler BGR)
+DEMO_PANEL_GENISLIK = 420  # sağdaki "Sunucuya giden veri" paneli
+DEMO_MIN_YUKSEKLIK = 480  # kare daha kısaysa pencere bu yüksekliğe tamamlanır (JSON sığsın)
+DEMO_KENAR = 16
+DEMO_SAYAC_SERIDI = 64  # üstteki sayaç şeridinin yüksekliği
+DEMO_NOT_SERIDI = 28  # alttaki gizlilik notu şeridinin yüksekliği
+DEMO_ARKA = (32, 27, 24)
+DEMO_PANEL_ARKA = (48, 40, 34)
+DEMO_YAZI = (240, 240, 240)
+DEMO_SOLUK = (170, 170, 170)
+DEMO_JSON = (160, 230, 160)
+DEMO_CIZGI = (0, 0, 255)
+DEMO_GIREN = (120, 220, 120)
+DEMO_CIKAN = (120, 160, 255)
+DEMO_ICERIDE = (255, 210, 120)
+JSON_PUNTO = 15
+JSON_SATIR = 19
+
 Kutu = tuple[int, int, int, int]  # x, y, genişlik, yükseklik
 
 
@@ -287,14 +305,158 @@ def bas_bolgelerini_bulaniklastir(kare: np.ndarray, kisi_kutulari) -> np.ndarray
     return kare
 
 
+# --- Demo görünümü ----------------------------------------------------------------------
+
+
+class _Yazi(NamedTuple):
+    metin: str
+    konum: tuple[int, int]  # sol üst köşe
+    punto: int
+    renk: tuple[int, int, int]  # BGR
+    sabit_genislik: bool = False
+
+
+_FONT_ADAYLARI = {
+    True: ("consola.ttf", "DejaVuSansMono.ttf", "cour.ttf"),
+    False: ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"),
+}
+_font_onbellek: dict[tuple[int, bool], object] = {}
+
+
+def _font(punto: int, sabit_genislik: bool):
+    anahtar = (punto, sabit_genislik)
+    if anahtar not in _font_onbellek:
+        from PIL import ImageFont
+
+        for ad in _FONT_ADAYLARI[sabit_genislik]:
+            try:
+                _font_onbellek[anahtar] = ImageFont.truetype(ad, punto)
+                break
+            except OSError:
+                continue
+        else:
+            _font_onbellek[anahtar] = ImageFont.load_default(size=punto)
+    return _font_onbellek[anahtar]
+
+
+_ASCII = str.maketrans("çğıöşüÇĞİÖŞÜ·", "cgiosuCGIOSU-")
+
+
+def _yazilari_ciz(tuval: np.ndarray, yazilar: list[_Yazi]) -> np.ndarray:
+    """Türkçe karakterler için Pillow ile yazar; Pillow yoksa ASCII'ye çevirip cv2.putText kullanır."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        for y in yazilar:
+            x, ust = y.konum
+            cv2.putText(tuval, y.metin.translate(_ASCII), (x, ust + y.punto), cv2.FONT_HERSHEY_SIMPLEX,
+                        y.punto / 30, y.renk, 1, cv2.LINE_AA)
+        return tuval
+    resim = Image.fromarray(np.ascontiguousarray(tuval[:, :, ::-1]))
+    kalem = ImageDraw.Draw(resim)
+    for y in yazilar:
+        kalem.text(y.konum, y.metin, font=_font(y.punto, y.sabit_genislik), fill=y.renk[::-1])
+    return np.ascontiguousarray(np.asarray(resim)[:, :, ::-1])
+
+
+def _json_satirlari(json_metni: str, maks_karakter: int, maks_satir: int) -> list[str]:
+    satirlar: list[str] = []
+    for satir in json_metni.splitlines() or [""]:
+        girinti = len(satir) - len(satir.lstrip())
+        while len(satir) > maks_karakter:  # uzun satırı, girintisini koruyarak böl
+            satirlar.append(satir[:maks_karakter])
+            satir = " " * (girinti + 2) + satir[maks_karakter:]
+        satirlar.append(satir)
+    if len(satirlar) > maks_satir:
+        satirlar = satirlar[: maks_satir - 1] + ["…"]
+    return satirlar
+
+
+def demo_ciz(
+    bulanik_kare: np.ndarray,
+    cizgi_y: int,
+    iceride: int,
+    giren: int,
+    cikan: int,
+    json_metni: str,
+    *,
+    cizgi_yonu: str = "yatay",
+    cizgi_x: int | None = None,
+) -> np.ndarray:
+    """Tek pencerelik demo görüntüsü: solda bulanık kare + sanal çizgi + sayaçlar, sağda sunucuya giden JSON.
+
+    Girdi kare değiştirilmez; yeni bir tuval döner. Yatay çizgi cizgi_y'de, dikey çizgi cizgi_x'te
+    (verilmezse kare ortasında) çizilir.
+    """
+    h, w = bulanik_kare.shape[:2]
+    yukseklik = max(h, DEMO_MIN_YUKSEKLIK)
+    tuval = np.full((yukseklik, w + DEMO_PANEL_GENISLIK, 3), DEMO_ARKA, np.uint8)
+    tuval[:h, :w] = bulanik_kare
+    tuval[:, w:] = _json_paneli(json_metni, yukseklik)
+
+    # Sayaç şeridi (üstte) ve gizlilik notu (altta): okunabilsin diye yarı saydam koyu zemin
+    ust, alt = DEMO_SAYAC_SERIDI, h - DEMO_NOT_SERIDI
+    for y0, y1 in ((0, ust), (alt, h)):
+        bant = tuval[y0:y1, :w]
+        bant[:] = (bant * 0.35 + np.array(DEMO_ARKA) * 0.65).astype(np.uint8)
+
+    # Sanal çizgi: dikeyse şeritlerin arasında kalır (sayaç yazılarını kesmesin)
+    if cizgi_yonu == "dikey":
+        x = w // 2 if cizgi_x is None else int(cizgi_x)
+        cv2.line(tuval, (x, ust), (x, alt - 1), DEMO_CIZGI, 2)
+    else:
+        cv2.line(tuval, (0, int(cizgi_y)), (w - 1, int(cizgi_y)), DEMO_CIZGI, 2)
+
+    # Pillow dönüşümü pahalı: yazıları sadece iki şerit üzerinde çiziyoruz.
+    sutun = (w - 2 * DEMO_KENAR) // 3
+    tuval[:ust, :w] = _yazilari_ciz(tuval[:ust, :w], [
+        _Yazi(f"Giren {giren}", (DEMO_KENAR, 8), 30, DEMO_GIREN),
+        _Yazi(f"Çıkan {cikan}", (DEMO_KENAR + sutun, 8), 30, DEMO_CIKAN),
+        _Yazi(f"İçeride {iceride}", (DEMO_KENAR + 2 * sutun, 8), 30, DEMO_ICERIDE),
+    ])
+    tuval[alt:h, :w] = _yazilari_ciz(tuval[alt:h, :w], [
+        _Yazi("Yüzler cihazda bulanıklaştırıldı · görüntü kaydedilmez", (DEMO_KENAR, 4), 15, DEMO_SOLUK),
+    ])
+    return tuval
+
+
+_panel_onbellek: dict[tuple[str, int], np.ndarray] = {}
+
+
+def _json_paneli(json_metni: str, yukseklik: int) -> np.ndarray:
+    """Sağ panel; JSON değişmedikçe yeniden çizilmez (JSON birkaç saniyede bir değişir)."""
+    anahtar = (json_metni, yukseklik)
+    if anahtar not in _panel_onbellek:
+        panel = np.full((yukseklik, DEMO_PANEL_GENISLIK, 3), DEMO_PANEL_ARKA, np.uint8)
+        cv2.line(panel, (0, 0), (0, yukseklik - 1), DEMO_SOLUK, 1)
+        yazilar = [
+            _Yazi("Sunucuya giden veri", (DEMO_KENAR, DEMO_KENAR), 24, DEMO_YAZI),
+            _Yazi("Görüntü yok, sadece sayılar", (DEMO_KENAR, DEMO_KENAR + 34), 15, DEMO_SOLUK),
+        ]
+        json_ust = DEMO_KENAR + 68
+        # Eş aralıklı fontta bir harf ~0,55 punto genişliğinde
+        maks_karakter = int((DEMO_PANEL_GENISLIK - 2 * DEMO_KENAR) / (JSON_PUNTO * 0.55))
+        maks_satir = (yukseklik - json_ust - DEMO_KENAR) // JSON_SATIR
+        for i, satir in enumerate(_json_satirlari(json_metni, maks_karakter, maks_satir)):
+            yazilar.append(_Yazi(satir, (DEMO_KENAR, json_ust + i * JSON_SATIR), JSON_PUNTO, DEMO_JSON, True))
+        _panel_onbellek.clear()  # sadece son paneli tut
+        _panel_onbellek[anahtar] = _yazilari_ciz(panel, yazilar)
+    return _panel_onbellek[anahtar]
+
+
 if __name__ == "__main__":
     # Test: ham kare hiç gösterilmez; ekrana yalnızca bulanıklaştırılmış kare gelir.
+    # Sayaçlar ve JSON burada sahte (YOLO yok); gerçek akış run.py'de.
     # Kutu renkleri (BGR): yeşil = MediaPipe, sarı = Haar ön, turuncu = profil, kırmızı = yapışkan (hatırlanan).
+    import json
+    from datetime import datetime
+
     RENKLER = {"mediapipe": (0, 255, 0), "haar": (0, 255, 255), "profil": (0, 165, 255), "yapiskan": (0, 0, 255)}
     cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)  # Windows'ta DirectShow daha hızlı açılır
     if not cap.isOpened():
         raise SystemExit("Webcam açılamadı.")
-    kutulari_goster = True
+    kutulari_goster, yon = True, "yatay"
+    giren, cikan = 7, 2  # sahte
     try:
         while True:
             kare = kare_al(cap)
@@ -306,15 +468,26 @@ if __name__ == "__main__":
                 for k in kutular:
                     cv2.rectangle(kare, (k.x, k.y), (k.x + k.g, k.y + k.h), RENKLER[k.kaynak], 1)
             kaynaklar = ",".join(sorted({k.kaynak for k in kutular})) or "-"
-            bilgi = f"{tespit_yontemi()} | sansur: {len(kutular)} ({kaynaklar}) | k: kutular, q: cikis"
-            cv2.putText(kare, bilgi, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3)
-            cv2.putText(kare, bilgi, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-            cv2.imshow("AYAZ kamera - bulanik (q: cikis)", kare)
+            bilgi = f"{tespit_yontemi()} | sansur: {len(kutular)} ({kaynaklar}) | k: kutular, d: cizgi yonu, q: cikis"
+            cv2.putText(kare, bilgi, (10, 84), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3)
+            cv2.putText(kare, bilgi, (10, 84), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+
+            simdi = datetime.now().isoformat(timespec="seconds")
+            veri = {
+                "meta": {"uretici": "rol1", "zaman": simdi, "kaynak": "webcam", "sentetik": True},
+                "merkezler": [{"merkez_id": "M01", "iceride": giren - cikan, "giren_toplam": giren,
+                               "cikan_toplam": cikan, "guncelleme": simdi}],
+            }
+            gorunum = demo_ciz(kare, kare.shape[0] // 2, giren - cikan, giren, cikan,
+                               json.dumps(veri, ensure_ascii=False, indent=2), cizgi_yonu=yon)
+            cv2.imshow("AYAZ kamera - demo (q: cikis)", gorunum)
             tus = cv2.waitKey(1) & 0xFF
             if tus == ord("q"):
                 break
             if tus == ord("k"):
                 kutulari_goster = not kutulari_goster
+            if tus == ord("d"):
+                yon = "dikey" if yon == "yatay" else "yatay"
     finally:
         cap.release()
         cv2.destroyAllWindows()
