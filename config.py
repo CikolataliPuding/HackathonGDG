@@ -48,3 +48,33 @@ GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına ek
 # 0,3'te 9 (%0,47), 0,1'de 5 (%0,26); makro F1 0,867 / 0,841 / 0,826. Tehlikeli hatayı %0,5'in altına
 # indiren en yüksek eşik 0,3.
 DOLU_ESIGI = 0.3
+
+# Kandilli'den deprem verisi (#48, modules/toplanma/kandilli.py). Kandilli erken uyarı DEĞİLDİR: olay tespit
+# edilip çözüldükten sonra (dakikalar içinde) yayınlanır; AYAZ için müdahale tetikleyicisidir.
+# Adres ve biçim 14 Aralık 2026'da kontrol edildi: <pre> içinde sabit sütunlu metin tablo, windows-1254,
+# sütunlar "Tarih Saat Enlem(N) Boylam(E) Derinlik(km) MD ML Mw Yer Çözüm Niteliği", boş büyüklük "-.-".
+# Sayfa yalnızca HTTP ile sunuluyor (14 Aralık 2026: https:// bağlantısı açılmıyor). Çekilen veri kamuya açık
+# deprem listesi; giden istekte kişisel veri yok, gelen yanıt sadece okunur ve şemayla doğrulanır.
+KANDILLI_URL = "http://www.koeri.boun.edu.tr/scripts/lst0.asp"  # NOSONAR python:S5332, gerekçe yukarıda
+KANDILLI_ZAMAN_ASIMI_SN = 10
+DEPREM_ALARM_ESIGI = 5.0          # bu büyüklük ve üstü + demo bölgesini etkiliyorsa afet ilanı ÖNERİSİ
+# Etki yarıçapı (YAKLAŞIK, VARSAYIM): Wells & Coppersmith (1994) yüzey kırığı uzunluğu bağıntısından esinli
+# log10(km) = A + B·M; küçük depremlerde alt sınır. M6.8 -> ~30 km. Hasar ya da şiddet haritası değildir.
+ETKI_YARICAPI_A = -3.22
+ETKI_YARICAPI_B = 0.69
+ETKI_YARICAPI_MIN_KM = 10.0
+
+# İhtiyaç hesabı (modules/lojistik/ihtiyac.py): merkezdeki kişi sayısı × kişi başı ihtiyaç.
+# Kaynak: Sphere El Kitabı 2018, Türkçe baskı (docs/Sphere-Handbook-2018-Turkish.pdf; sayfalar PDF sayfasıdır).
+IHTIYAC_KISI_BASI = {
+    "su_litre_gun": 15,         # Sphere s.130: "Kişi başına günlük minimum 15 litre" (içme + evsel hijyen)
+    "gida_kcal_gun": 2100,      # Sphere s.225: "kişi başı günlük 2,100 kCal"
+    "kapali_alan_m2": 4.5,      # Sphere s.286: asgari 3,5 m²; soğuk iklim / kentsel ortamda 4,5–5,5 m² -> alt sınır
+    # Sphere s.291: en az 1; "soğuk iklimlerde ilave battaniye gereklidir" -> 1 + 1 (ilave sayısı varsayım)
+    "battaniye_adet": 2,
+}
+IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: Sphere'de sayı yok (s.292 sadece genel termal konfor)
+IHTIYAC_KATSAYILARI_DOGRULANDI = True   # su, gıda, kapalı alan el kitabından doğrulandı (14 Aralık)
+IHTIYAC_VARSAYIMLAR = ["battaniye_adet: ilave battaniye sayısı (1) ekip varsayımı", "kisi_basina_soba: ekip varsayımı"]
+IHTIYAC_KAYNAK = ("Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286 (soğuk iklim), "
+                  "battaniye s.291; soba ve ilave battaniye ekip varsayımı")
