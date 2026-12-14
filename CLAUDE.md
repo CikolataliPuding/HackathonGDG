@@ -13,7 +13,7 @@ Kışın gece olan bir depremden sonra **yıkılan binada kaç kişi olabileceğ
 
 **Kapsam (14 Aralık, mentor geri bildirimiyle daraltıldı):** Odak **apartman binası**. Bir binada deprem anında kaç kişi olduğu iki kaynaktan tahmin edilir ve birleştirilir:
 
-1. **Deprem:** Kandilli'den (ya da simülasyondan) olay gelir; etkilenen bölge ve afet ilanı önerisi. İlan kararı görevlide.
+1. **Deprem:** Kandilli'den (ya da simülasyondan) olay gelir; etkilenen bölge belirlenir. Eşiği geçen ve bölgeyi etkileyen **gerçek** Kandilli olayında afet ilanı **otomatik** verilir ve kilit açılır (5.1.9); görevli bunu kapatabilir ya da Kandilli'ye ulaşılamazsa elle verebilir.
 2. **Akıllı sayaç:** Depremden önceki saatlerin tüketiminden bina başına kişi ve aktif hane aralığı.
 3. **Apartman girişi kamerası:** Görüntüyü cihazda anonimleştirip binaya giren ve çıkan kişileri sayar. Sayı düzenli olarak merkeze gönderilir ama **kilitli alanda** durur; sadece afet ilanında açılır.
 4. **Birleşik tahmin:** Sayaç dağılımı ile kamera sayısı **olasılıksal olarak** birleştirilir; iki kaynak uyuşmazsa uyarı verilir.
@@ -304,12 +304,17 @@ Akışın başlangıcı: Kandilli'den (KRDAE) gelen olay, etkilenen bölge ve **
   "etki_yaricapi_km": 29.6,
   "demo_bolgesinde": true,
   "afet_ilani_onerisi": true,
-  "aciklama": "M6.8 demo bölgesini etkiliyor: afet ilanı ÖNERİLİR, karar görevlide"
+  "aciklama": "M6.8 demo bölgesini etkiliyor: otomatik afet ilanı koşulu sağlanıyor"
 }
 ```
 
 - **Kandilli erken uyarı değildir:** olay tespit edilip çözüldükten sonra (dakikalar içinde) yayınlanır. AYAZ için müdahale tetikleyicisidir; sunumda "erken uyarı" denmez.
-- `afet_ilani_onerisi`: büyüklük `config.DEPREM_ALARM_ESIGI` ve üstü **ve** demo bölgesinin merkezi etki yarıçapında. Bu bir **öneridir**; afet ilanını görevli verir (Rol 2 kilidi ve denetim kaydı aynen). Arayüz "Afet ilanı önerisi" diye gösterir.
+- `afet_ilani_onerisi`: büyüklük `config.DEPREM_ALARM_ESIGI` ve üstü **ve** demo bölgesinin merkezi etki yarıçapında. Alan adı geriye uyum için aynı kaldı; anlamı artık **otomatik afet ilanı koşulu** (14 Aralık ekip kararı, #69):
+  - `kaynak = "kandilli"` ve `afet_ilani_onerisi = true` ise kilit kendiliğinden açılır; denetim kaydına `islem: "kilit_acildi"`, `kim: "sistem (Kandilli)"`, gerekçede olayın kimliği ve büyüklüğüyle düşer. Kilit `KILIT_SURESI_DK` sonra kapanır (5.1.5).
+  - `kaynak = "mock"` ya da `"elle"` olayı otomatik ilan **vermez**; Kandilli'ye ulaşılamazsa mock olaya düşülse bile kilit açılmaz. Bu durumda ilanı görevli elle verir (onay penceresiyle). Sahte bir deprem kimsenin verisini açmamalı.
+  - Görevli otomatik açılan kilidi her an `kilit_kapatildi` ile kapatabilir.
+  - Demo: "Deprem simüle et" simüle bir olay kullanır; orada ilan görevli onayıyla verilir ve ekranda "Simülasyon" etiketi görünür.
+  - Şu an otomatik açılışı #69'daki arayüz tarayıcıda simüle ediyor; `modules/sayac/kilit.py`'de karşılığı (ör. `otomatik_afet_ilani(deprem)`) henüz yok.
 - `etki_yaricapi_km`: **yaklaşık, varsayım**. `config.ETKI_YARICAPI_*` katsayılarıyla büyüklükten hesaplanır (Wells & Coppersmith 1994 yüzey kırığı uzunluğu bağıntısından esinli, alt sınırlı). Hasar ya da şiddet haritası değildir.
 - Olay demo bölgesi dışındaysa `demo_bolgesinde: false`, `etkilenen_mahalleler` boş, `aciklama` "demo bölgesi dışında" der.
 - `kaynak` `"mock"` ya da `"elle"` ise `meta.sentetik` **true** olmak zorunda (şema doğrular) ve arayüzde etiket görünür.
@@ -376,6 +381,7 @@ Bu kurallar projenin hikâyesinin ta kendisi. Zaman baskısı altında bile esne
 6. Ham veri setleri (`data/raw/`) repoya girmez.
 7. **Apartman kamerası sayısı kilitli alanda durur.** Kamera sayıyı düzenli gönderir (deprem anında sinyal gidebilir), ama merkez onu `data/raw/cache/bina_kamera.json`'da tutar: normal günde hiçbir ekranda görünmez, hiçbir paylaşılan dosyaya yazılmaz. Sadece afet ilanında, sayaçla birleştirilip `binalar.json` üzerinden paylaşılır ve her okuma denetim kaydına düşer. Bina başına sadece son değer saklanır. Yüzlerin bulanık olması yetmez: "bina şu an boş" bilgisi yüzsüz de kötüye kullanılabilir.
 8. **Küçük binalarda kamera sayısı ayrı gösterilmez** (`config.KUCUK_BINA_DAIRE_ESIGI`, 4 daire): orada sayı neredeyse kişi düzeyine iner; sadece birleşik aralık gösterilir.
+9. **Otomatik afet ilanı sadece gerçek Kandilli olayıyla** (4.8): eşik ve etki koşulu sağlanırsa kilit kendiliğinden açılır ve bu açılış denetim kaydına `kim: "sistem (Kandilli)"` olarak düşer. Mock, elle girilmiş ya da simüle olay kilidi kendiliğinden açmaz. Kandilli erken uyarı değildir; ilan, olay yayınlandıktan sonra (dakikalar içinde) verilir ve sunumda böyle anlatılır.
 
 ### 5.2 Dürüstlük
 
@@ -511,7 +517,7 @@ Donanım olmadığı için demo uçtan uca simülasyonla çalışır. Arayüzdek
 1. **Deprem:** `python -m modules.toplanma.kandilli --cevrimdisi` (simüle M6.8, `deprem.json`).
 2. **Sayaç simülatörü (Rol 4):** Depremden önceki saatler için daire başına tüketim üretir (LCL eğrileri varsa onlardan, yoksa sentetik), `data/raw/sim/` altına. Her bina için "gerçek" doluluk da üretilir ama **sadece kamera simülatörüne ve test raporuna** gider, paylaşılmaz.
 3. **Kamera simülatörü (Rol 1):** O gerçek kişi sayısından gürültülü kamera sayımı → `data/raw/cache/bina_kamera.json` (4.10).
-4. **Afet ilanı:** Görevli onaylar (arayüzde onay penceresi); kilit açılır, denetim kaydına düşer.
+4. **Afet ilanı:** Simülasyonda görevli onaylar (arayüzde onay penceresi); kilit açılır, denetim kaydına düşer. Gerçek Kandilli olayında bu adım otomatiktir (4.8, 5.1.9).
 5. **Sayaç modeli + birleştirme (Rol 2):** Simüle tüketimden tahmin, kamera ile birleştirme → `binalar.json`.
 6. **Toplanma ve ihtiyaç:** `toplanma.run --cevrimdisi`, `lojistik.ihtiyac`.
 7. **Arayüz** yeni dosyaları okur; "Simülasyon" etiketi görünür (5.2.7).
