@@ -6,7 +6,9 @@
                                 "okuma_reddedildi").
 - kilidi_kapat(kim, gerekce)  : elle kapatma.
 - Kilit config.KILIT_SURESI_DK dakika sonra kendiliğinden kapanır; ilk fark edildiği anda
-  bir kez "kilit_kapandi" kaydı düşülür.
+  bir kez "kilit_kapandi" kaydı düşülür VE data/shared/binalar.json boş yazılır (#10).
+  Kapanışı fark eden herhangi bir çağrı (arayüzün acik_mi() yoklaması, `run --afet`
+  izleyicisi, binalari_oku) dosyayı boşaltır; böylece süresi dolmuş tahmin dışarıda kalmaz.
 
 Denetim kaydı (data/shared/denetim_kaydi.json) SADECE EKLEMELİDİR: bu modülde kayıt silen
 ya da değiştiren bir fonksiyon yoktur. Ayrıca her kayıt bir önceki kaydın özetini taşır
@@ -30,6 +32,8 @@ KILIT_DOSYASI: Path = CACHE_DIR / "sayac_kilit.json"
 TAHMIN_DOSYASI: Path = CACHE_DIR / "sayac_tahmin.json"
 DENETIM_KLASORU: Path = SHARED_DIR
 DENETIM_ADI = "denetim_kaydi.json"
+BINALAR_KLASORU: Path = SHARED_DIR
+BINALAR_ADI = "binalar.json"
 _BASLANGIC_OZETI = "0" * 64
 
 
@@ -74,6 +78,13 @@ def kaydi_dogrula() -> bool:
     return True
 
 
+# --- Paylaşılan binalar dosyası --------------------------------------------------------
+def binalari_bosalt() -> Path:
+    """binalar.json'ı boş ve afet_ilani=false yazar (gizlilik 5.1.2 / 5.1.5)."""
+    bos = {"meta": meta("rol2", sentetik=True, afet_ilani=False), "binalar": [], "verisiz_binalar": []}
+    return yaz_json(BINALAR_ADI, bos, klasor=BINALAR_KLASORU)
+
+
 # --- Kilit durumu ------------------------------------------------------------------
 def _durum_oku() -> dict:
     if not KILIT_DOSYASI.exists():
@@ -92,8 +103,17 @@ def durum(simdi: datetime | None = None) -> dict:
     if d.get("acik") and _simdi(simdi) >= datetime.fromisoformat(d["bitis"]):
         d = {**d, "acik": False, "kapanis": d["bitis"]}
         _durum_yaz(d)
+        binalari_bosalt()
         _kayit_ekle("kilit_kapandi", "sistem", f"Süre doldu ({config.KILIT_SURESI_DK} dk)", simdi=simdi)
     return d
+
+
+def kalan_sure(simdi: datetime | None = None) -> timedelta:
+    """Kilit açıksa kapanışa kalan süre, kapalıysa sıfır."""
+    d = durum(simdi)
+    if not d.get("acik"):
+        return timedelta(0)
+    return max(datetime.fromisoformat(d["bitis"]) - _simdi(simdi), timedelta(0))
 
 
 def acik_mi(simdi: datetime | None = None) -> bool:
@@ -116,6 +136,7 @@ def kilidi_kapat(kim: str, gerekce: str, simdi: datetime | None = None) -> None:
     d = durum(simdi)
     if d.get("acik"):
         _durum_yaz({**d, "acik": False, "kapanis": _simdi(simdi).isoformat()})
+        binalari_bosalt()
         _kayit_ekle("kilit_kapatildi", kim, gerekce, simdi=simdi)
 
 
