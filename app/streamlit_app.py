@@ -338,6 +338,14 @@ def temel_harita(katmanlar, mahalleler, binalar, verisiz_binalar, deprem, kilit_
                 tooltip=(f"{b['bina_id']}: {b['kisi_min']}–{b['kisi_max']} kişi (%{int(b['guven'] * 100)} güven)"
                          + veri_yasi_metni(b, html=True)),
             ).add_to(harita)
+        durumlar = KILIT.bina_durumlari() if KILIT is not None else {}
+        for b in [*binalar, *verisiz_binalar]:
+            if durumlar.get(b["bina_id"], {}).get("durum") == "yikik":     # #49: sahadan bildirildi
+                folium.Marker(
+                    (b["lat"], b["lon"]), tooltip=f"{b['bina_id']}: YIKIK bildirildi",
+                    icon=folium.DivIcon(html='<div style="color:#E5484D;font:900 22px sans-serif;'
+                                             'transform:translate(-50%,-55%);text-shadow:0 0 3px #000">✕</div>'),
+                ).add_to(harita)
         for b in verisiz_binalar:
             neden = NEDEN_METNI.get(b.get("neden"), b.get("neden", "veri yok"))
             folium.CircleMarker(
@@ -475,9 +483,33 @@ def canli_bolum() -> None:
                   doluluk, atamalar, veri)
 
 
+DURUM_METNI = {"yikik": "✕ Yıkık bildirildi", "saglam": "Sağlam bildirildi"}
+
+
+def bina_durumu_formu(bina_idleri: list[str]) -> None:
+    """#49: bina durumu sahadan bildirilir (sistem hasar tahmin etmez). Kilit kapalıyken de yapılabilir."""
+    with st.expander("Bina durumu bildir (sahadan)"):
+        st.caption("Sistem binanın yıkılıp yıkılmadığını tahmin etmez; bu bilgi sahadaki ekipten gelir. "
+                   "Her bildirim denetim kaydına yazılır.")
+        if bina_idleri:
+            bina_id = st.selectbox("Bina", sorted(bina_idleri), key="bd_bina")
+        else:
+            bina_id = st.text_input("Bina kimliği (ör. B012)", key="bd_bina_metin").strip().upper()
+        kim = st.text_input("Kim", "AKUT ekip 3", key="bd_kim")
+        gerekce = st.text_input("Gerekçe / kaynak", "Telsiz bildirimi", key="bd_gerekce")
+        sol, sag = st.columns(2)
+        for kol, durum, etiket in ((sol, "yikik", "Yıkık bildir"), (sag, "saglam", "Sağlam bildir")):
+            if kol.button(etiket, key=f"bd_{durum}", use_container_width=True,
+                          disabled=not (bina_id and kim.strip() and gerekce.strip())):
+                KILIT.bina_durumu_bildir(bina_id, durum, kim.strip(), gerekce.strip())
+                st.toast(f"{bina_id}: {DURUM_METNI[durum]}")
+
+
 def panel_ciz(panel, deprem, afet_ilani, bina_goster, binalar, verisiz_binalar, mahalleler, merkezler,
               doluluk, atamalar, veri) -> None:
     if panel == "Kim nerede?":
+        if KILIT is not None:
+            bina_durumu_formu([b["bina_id"] for b in [*binalar, *verisiz_binalar]])
         if deprem and afet_ilani and not bina_goster:
             st.info("Kilit kapandı: bina düzeyinde doluluk tahmini artık paylaşılmıyor.")
         elif not (binalar or verisiz_binalar):
@@ -490,8 +522,13 @@ def panel_ciz(panel, deprem, afet_ilani, bina_goster, binalar, verisiz_binalar, 
                 dv["neden"] = dv["neden"].map(lambda n: NEDEN_METNI.get(n, n))
                 st.dataframe(dv[["bina_id", "mahalle", "daire_sayisi", "neden"]], hide_index=True)
             if binalar:
+                if KILIT is not None:
+                    binalar = KILIT.oncelik_sirala(binalar)        # #49: yıkık en üstte, sağlam en altta
                 df = pd.DataFrame(binalar)
                 df["kişi aralığı"] = df["kisi_min"].astype(str) + "–" + df["kisi_max"].astype(str)
+                df["durum"] = [DURUM_METNI.get(b.get("durum"), "—") for b in binalar]
+                df["aktif hane"] = [f"{b['aktif_hane_min']}–{b['aktif_hane_max']} / {b['daire_sayisi']}"
+                                    if b.get("aktif_hane_min") is not None else "—" for b in binalar]
                 df["verinin yaşı"] = [veri_yasi_metni(b).strip(" ·") for b in binalar]
                 st.caption(f"Tahminler %{int(config.GUVEN_DUZEYI * 100)} güven aralığıdır. "
                            "\"Verinin yaşı\" tahminin dayandığı son sayaç okumasının deprem anından kaç dakika "
@@ -499,7 +536,7 @@ def panel_ciz(panel, deprem, afet_ilani, bina_goster, binalar, verisiz_binalar, 
                 eski_sayi = sum(b.get("veri_durumu") == "eski" for b in binalar)
                 if eski_sayi:
                     st.caption(f"⚠️ {eski_sayi} binada tahmin {config.VERI_ESKI_ESIK_DK} dk'dan eski veriye dayanıyor.")
-                st.dataframe(df[["bina_id", "mahalle", "daire_sayisi", "kişi aralığı", "verinin yaşı"]],
+                st.dataframe(df[["durum", "bina_id", "mahalle", "aktif hane", "kişi aralığı", "verinin yaşı"]],
                              hide_index=True)
     elif panel == "Risk":
         st.caption("Zemin katmanı bina hasar tahmini değil, zemin duyarlılığı ağırlığıdır.")

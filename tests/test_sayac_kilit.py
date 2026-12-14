@@ -263,3 +263,37 @@ def test_sifirla_bilincli_temiz_baslangic_kurcalama_sayilmaz(gecici_depo):
     kilit.afet_ilan_et("AFAD", "Yeni tatbikat", simdi=T0)
     assert _islemler(gecici_depo) == ["kilit_acildi"]
     assert kilit.kaydi_dogrula() and kilit.dogrulama_raporu()["kurcalama"] == 0
+
+
+# --- #49: bina durumu bildirimi -----------------------------------------------------------
+def test_yikik_bildirilen_bina_en_ustte_saglam_en_altta(gecici_depo):
+    binalar = [{"bina_id": "B1"}, {"bina_id": "B2"}, {"bina_id": "B3"}]
+    kilit.bina_durumu_bildir("B3", "yikik", "AKUT ekip 3", "telsiz", simdi=T0)
+    kilit.bina_durumu_bildir("B1", "saglam", "AKUT ekip 3", "telsiz", simdi=T0)
+    sira = kilit.oncelik_sirala(binalar)
+    assert [b["bina_id"] for b in sira] == ["B3", "B2", "B1"]
+    assert [b["durum"] for b in sira] == ["yikik", None, "saglam"]
+
+
+def test_son_bildirim_gecerli_ve_ekleme_yalnizca(gecici_depo):
+    kilit.bina_durumu_bildir("B1", "yikik", "ekip", "ilk", simdi=T0)
+    kilit.bina_durumu_bildir("B1", "saglam", "ekip", "düzeltme", simdi=T0 + timedelta(minutes=5))
+    assert kilit.bina_durumlari()["B1"]["durum"] == "saglam"
+    d = json.loads((gecici_depo / kilit.BINA_DURUMU_ADI).read_text(encoding="utf-8"))
+    assert len(d["bildirimler"]) == 2                      # eski bildirim silinmedi
+    dogrula(kilit.BINA_DURUMU_ADI, d)
+
+
+def test_bildirim_denetim_kaydina_duser_ve_kilit_kapaliyken_de_yapilir(gecici_depo):
+    assert not kilit.acik_mi(simdi=T0)
+    kilit.bina_durumu_bildir("B7", "yikik", "AKUT ekip 3", "telsiz", simdi=T0)
+    k = _kayitlar(gecici_depo)[-1]
+    assert (k["islem"], k["bina_id"], k["durum"]) == ("bina_durumu_bildirildi", "B7", "yikik")
+    assert kilit.kaydi_dogrula()
+
+
+def test_gecersiz_bildirim_reddedilir(gecici_depo):
+    with pytest.raises(ValueError):
+        kilit.bina_durumu_bildir("B1", "hasarli", "ekip", "telsiz")
+    with pytest.raises(ValueError):
+        kilit.bina_durumu_bildir("B1", "yikik", "", "telsiz")

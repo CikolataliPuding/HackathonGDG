@@ -240,6 +240,56 @@ def kilidi_kapat(kim: str, gerekce: str, simdi: datetime | None = None) -> None:
         _kayit_ekle("kilit_kapatildi", kim, gerekce, simdi=simdi)
 
 
+# --- Bina durumu bildirimi (#49) -------------------------------------------------------
+BINA_DURUMU_ADI = "bina_durumu.json"
+BINA_DURUMLARI = ("yikik", "saglam")
+
+
+def _bildirimleri_oku() -> list[dict]:
+    yol = BINALAR_KLASORU / BINA_DURUMU_ADI
+    if not yol.exists():
+        return []
+    return json.loads(yol.read_text(encoding="utf-8")).get("bildirimler", [])
+
+
+def bina_durumu_bildir(bina_id: str, durum: str, kim: str, gerekce: str, kaynak: str = "arayuz",
+                       simdi: datetime | None = None) -> dict:
+    """Sahadan gelen bina durumunu kaydeder (sistem hasar tahmin etmez, CLAUDE.md 5.2.4).
+
+    Sadece ekleme; bir binanın son bildirimi geçerlidir. Her bildirim denetim kaydına da düşer
+    (bina düzeyindeki veriye erişimin gerekçesi). Kilit kapalıyken de bildirim yapılabilir.
+    """
+    if durum not in BINA_DURUMLARI:
+        raise ValueError(f"durum {BINA_DURUMLARI} olmalı")
+    if not (bina_id and kim and gerekce):
+        raise ValueError("bina_id, kim ve gerekce zorunlu")
+    bildirim = {"bina_id": bina_id, "durum": durum, "kim": kim,
+                "zaman": _simdi(simdi).isoformat(), "kaynak": kaynak}
+    yaz_json(BINA_DURUMU_ADI, {"meta": meta("rol2", sentetik=True), "bildirimler": [*_bildirimleri_oku(), bildirim]},
+             klasor=BINALAR_KLASORU)
+    _kayit_ekle("bina_durumu_bildirildi", kim, gerekce, bina_id=bina_id, simdi=simdi, durum=durum)
+    return bildirim
+
+
+def bina_durumlari() -> dict[str, dict]:
+    """Bina başına geçerli (son) bildirim."""
+    son: dict[str, dict] = {}
+    for b in _bildirimleri_oku():
+        son[b["bina_id"]] = b
+    return son
+
+
+def oncelik_sirala(binalar: list[dict], durumlar: dict[str, dict] | None = None) -> list[dict]:
+    """Yıkık bildirilenler en üstte, bildirimsizler ortada, sağlam bildirilenler en altta.
+
+    Her binaya `durum` eklenir ("yikik" / "saglam" / None). Grup içinde mevcut sıra korunur.
+    """
+    durumlar = bina_durumlari() if durumlar is None else durumlar
+    sira = {"yikik": 0, None: 1, "saglam": 2}
+    ekli = [{**b, "durum": durumlar.get(b["bina_id"], {}).get("durum")} for b in binalar]
+    return sorted(ekli, key=lambda b: sira[b["durum"]])
+
+
 # --- Tahmin deposu ve okuma ---------------------------------------------------------
 def tahminleri_sakla(binalar: list[dict], verisiz_binalar: list[dict]) -> None:
     """Model çıktısını özel depoya koyar (bina düzeyi; daire düzeyi asla)."""

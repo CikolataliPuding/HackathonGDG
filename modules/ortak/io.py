@@ -25,6 +25,7 @@ DOSYALAR = (
     "merkezler.json",
     "merkez_doluluk.json",
     "atamalar.json",
+    "bina_durumu.json",
 )
 
 

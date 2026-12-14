@@ -295,7 +295,10 @@ def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.Dat
         dolu = rng.random((SIM_TEKRAR, len(p))) < p
         kisi = rng.choice(boyutlar, p=olasiliklar, size=(SIM_TEKRAR, len(p)))
         toplam = (dolu * kisi).sum(axis=1)
+        aktif = dolu.sum(axis=1)                       # #49: o simülasyonda dolu hane sayısı
         tahminli.append({**temel,
+                         "aktif_hane_min": int(np.floor(np.quantile(aktif, alt_q))),
+                         "aktif_hane_max": int(np.ceil(np.quantile(aktif, 1 - alt_q))),
                          "kisi_min": int(np.floor(np.quantile(toplam, alt_q))),
                          "kisi_max": int(np.ceil(np.quantile(toplam, 1 - alt_q))),
                          "guven": config.GUVEN_DUZEYI,

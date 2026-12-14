@@ -138,6 +138,7 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 - `veri_yasi_dk` / `veri_durumu` (#26): tahminin dayandığı son sayaç okumasının deprem anından kaç dakika önce geldiği ve `"guncel" | "eski"` (eşik `config.VERI_ESKI_ESIK_DK`). Bu **verinin yaşıdır, hayatta kalma süresi değildir**; arayüzde "x dk önceki veri" diye gösterilir. Model deprem gecesini sadece o ana kadar gelmiş veriyle tahmin eder. `verisiz_binalar`'da `veri_durumu: "yok"`, `veri_yasi_dk` yazılmaz. İki alan da eski dosyalarla uyum için isteğe bağlıdır.
 - `meta.kilit_bitis`: acil durum kilidinin kendiliğinden kapanacağı saat (Bölüm 5.1.5). Bu saat geçtiyse okuyan taraf binaları **göstermez**; arayüz ayrıca `modules.sayac.kilit.acik_mi()` ile kilidin güncel durumuna bakar.
 - `meta.dogrulama`: modelin sentetik veri üzerindeki doğrulama sonuçları (sunumdaki tek sayı `f1_makro`).
+- `aktif_hane_min` / `aktif_hane_max` (#49): deprem anında binanın kaç hanesinde biri olduğu, kişi aralığıyla aynı simülasyondan (%80). Bina düzeyinde sayı; **hangi dairenin dolu olduğu yoktur ve dışarı çıkmaz.** `aktif_hane_max <= daire_sayisi`.
 - `meta.veri_kaynagi`: bina tahminlerinin tüketim kaynağı: `"lcl_tuketim+sentetik_etiket"` (gerçek Londra eğrileri, model sentetik etiketle eğitildi) ya da `"sentetik"`. Etiketler sentetik olduğu için iki durumda da `meta.sentetik = true` kalır.
 - **Daire düzeyinde alan yasaktır** (Bölüm 5).
 
@@ -156,10 +157,28 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 ```
 
 - Kayıtlara sadece ekleme yapılır; kayıt silinmez ya da değiştirilmez. Kayıtları `modules/sayac/kilit.py` yazar; başka modül bu dosyaya doğrudan yazmaz.
-- `islem`: `"kilit_acildi" | "okuma" | "okuma_reddedildi" | "kilit_kapatildi"` (elle) `| "kilit_kapandi"` (süre doldu, `kim: "sistem"`).
+- `islem`: `"kilit_acildi" | "okuma" | "okuma_reddedildi" | "kilit_kapatildi"` (elle) `| "kilit_kapandi"` (süre doldu, `kim: "sistem"`) `| "bina_durumu_bildirildi"` (#49) `| "kurcalama_tespit"` (#30).
 - `bitis`: sadece `kilit_acildi` kaydında, kilidin kapanacağı saat.
 - `ozet`: sha256 zinciri, `sha256(önceki_ozet + kayıt)`. Özensiz silme ya da değiştirmeyi `kilit.kaydi_dogrula()` yakalar; zinciri baştan hesaplayan birine karşı tam koruma için son özetin ayrıca saklanması gerekir. Sunumda bundan fazlası iddia edilmez (Bölüm 5.2).
 - Arayüz bina verisini ekranda gösterdiğinde `kilit.binalari_oku()` ile oturum ve kilit açılışı başına bir okuma kaydı düşer (Bölüm 5.1.4). Bu, Bölüm 4'teki "modüller birbirinin fonksiyonunu çağırmaz" kuralının bilinçli istisnasıdır: kilit, okumaların geçtiği tek kapıdır.
+
+### 4.2.1 `bina_durumu.json` (Rol 2 yazar, #49)
+
+Sahadan bildirilen bina durumu. **Sistem bina hasarını tahmin etmez** (5.2.4); bu bilgi ekipten gelir.
+
+```json
+{
+  "meta": {"uretici": "rol2", "zaman": "...", "sentetik": true},
+  "bildirimler": [
+    {"bina_id": "B012", "durum": "yikik", "kim": "AKUT ekip 3", "zaman": "2026-12-14T03:40:00", "kaynak": "arayuz"}
+  ]
+}
+```
+
+- `durum`: `"yikik" | "saglam"`. Sadece ekleme; bir binanın **son** bildirimi geçerlidir.
+- Yazan tek kapı `modules/sayac/kilit.bina_durumu_bildir()`; her bildirim denetim kaydına `islem: "bina_durumu_bildirildi"` olarak da düşer.
+- Kilit kapalıyken de bildirim yapılabilir; kişi ve hane aralıkları ise yalnızca kilit açıkken gösterilir.
+- Listelerde yıkık bildirilen binalar en üstte, sağlam bildirilenler en altta (`kilit.oncelik_sirala()`).
 
 ### 4.3 `mahalleler.json` (Rol 3 yazar)
 
