@@ -327,13 +327,14 @@ function merkezEtiketleri(o) {
 /* ---------- dışa açık arayüz ---------- */
 window.AyazHarita = {
   /** Haritayı kurar, OSM altlığını çizer. Promise döner (yüklenince). */
-  baslat(kap, { altlik, binaSec } = {}) {
+  baslat(kap, { altlik, binaSec, onizleme } = {}) {
     geriCagri.binaSec = binaSec;
     haritaKur(kap);
     return new Promise((coz) => harita.on("load", () => {
       altlikKatmanlari(altlik || {});
       veriKatmanlari();
       gorunurluk();
+      onizleme?.(harita, () => { ucus?.kill(); cancelAnimationFrame(yorunge); });   // yalnız ön izleme kullanır
       coz();
     }));
   },
