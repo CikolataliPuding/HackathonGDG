@@ -21,6 +21,10 @@ kendi paketini (webcam satırı) gösterir, sentetikleri notla adlandırır.
     python -m modules.kamera.run
     python -m modules.kamera.run --merkez M03 --cizgi yatay --kamera 1 --sadece-kamera
 Tuşlar: q çıkış, k kişi kutularını aç/kapat.
+
+Sayım doğruluğu testi (modules/kamera/dogruluk.py):
+    python -m modules.kamera.run --dogruluk
+    Her gerçek geçişte g (giriş) ya da c (çıkış), yanlış basışı geri almak için z. Çıkışta rapor yazılır.
 """
 from __future__ import annotations
 
@@ -172,6 +176,11 @@ def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--cizgi", choices=("dikey", "yatay"), default="dikey", help="sanal çizginin yönü")
     p.add_argument("--kamera", type=int, default=0, help="webcam indeksi (varsayılan 0)")
     p.add_argument("--sadece-kamera", action="store_true", help="diğer merkezleri sahte veriyle ekleme")
+    p.add_argument(
+        "--dogruluk",
+        action="store_true",
+        help="sayım doğruluğu testi: gerçek geçişleri g/c ile işaretle, çıkışta karşılaştırma raporu",
+    )
     return p.parse_args(argv)
 
 
@@ -213,6 +222,13 @@ def main(argv: list[str] | None = None) -> None:
     print(f"[kamera] {merkez_id} sayılıyor ({nereden})")
     print(f"[kamera] Çizgi {arg.cizgi}; {DOSYA_ADI} {YAZMA_ARALIGI_SN} sn'de bir yazılır.")
 
+    test = None
+    if arg.dogruluk:
+        from modules.kamera.dogruluk import DogrulukTesti
+
+        test = DogrulukTesti(time.monotonic())
+        print("[kamera] DOĞRULUK TESTİ: her gerçek geçişte g (giriş) / c (çıkış), geri almak için z.")
+
     sonuc: dict = {}
     veri = doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso())
     yol = yaz_json(DOSYA_ADI, veri)
@@ -225,6 +241,8 @@ def main(argv: list[str] | None = None) -> None:
                 break
             kare, sonuc = kare_isle(kare, sayac, bulaniklastir, bas_bulaniklastir)
             # --- Buradan sonrası ekrana ya da dışarıya gidiyor: kare artık iki katmanda da sansürlü. ---
+            if test is not None:
+                test.sayac_guncelle(sonuc, time.monotonic())
 
             if time.monotonic() - son_yazma >= YAZMA_ARALIGI_SN:
                 veri = doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso())
@@ -243,7 +261,7 @@ def main(argv: list[str] | None = None) -> None:
                 json.dumps(kamera_paketi(veri), ensure_ascii=False, indent=2),
                 cizgi_yonu=sonuc.get("cizgi_yonu", arg.cizgi),
                 cizgi_x=sonuc.get("cizgi_x"),
-                not_metni=sentetik_notu(veri),
+                not_metni=test.ekran_notu() if test is not None else sentetik_notu(veri),
             )
             cv2.imshow(PENCERE_ADI, gorunum)
             tus = cv2.waitKey(1) & 0xFF
@@ -251,12 +269,19 @@ def main(argv: list[str] | None = None) -> None:
                 break
             if tus == ord("k"):
                 kutulari_goster = not kutulari_goster
+            if test is not None and tus in (ord("g"), ord("c")):
+                test.gercek_ekle("giren" if tus == ord("g") else "cikan", time.monotonic())
+            if test is not None and tus == ord("z"):
+                geri = test.geri_al()
+                print(f"[kamera] Geri alındı: {geri.yon if geri else 'işaret yok'}")
     finally:
         cap.release()
         cv2.destroyAllWindows()
         if sonuc:  # son sayılar kaybolmasın
             yaz_json(DOSYA_ADI, doluluk_verisi(merkez_id, sonuc, digerleri, simdi_iso()))
         print(f"[kamera] Son durum yazıldı: {yol}")
+        if test is not None:
+            test.raporla({"merkez_id": merkez_id, "cizgi": arg.cizgi, "yontem": getattr(sayac, "yontem", None)})
 
 
 if __name__ == "__main__":
