@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+import config
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -43,11 +44,24 @@ class Bina(_Taban):
     # #49: deprem anında kaç hanede biri vardı (bina düzeyinde aralık; hangi daire olduğu yok)
     aktif_hane_min: int | None = Field(default=None, ge=0)
     aktif_hane_max: int | None = Field(default=None, ge=0)
+    # Apartman kapsamı (CLAUDE.md 4.1, 7.2.1): sayaç + kamera olasılıksal birleşimi. İsteğe bağlı.
+    kamera_iceride: int | None = Field(default=None, ge=0)
+    birlesik_min: int | None = Field(default=None, ge=0)
+    birlesik_max: int | None = Field(default=None, ge=0)
+    kaynak_uyumu: Literal["uyumlu", "tutarsiz", "kamera_yok"] | None = None
+    kamera_guncelleme: str | None = None
 
     @model_validator(mode="after")
     def _aralik(self):
         if self.kisi_min > self.kisi_max:
             raise ValueError("kisi_min, kisi_max'tan büyük olamaz")
+        if (self.birlesik_min is None) != (self.birlesik_max is None):
+            raise ValueError("birlesik_min ve birlesik_max birlikte yazılır")
+        if self.birlesik_min is not None and self.birlesik_min > self.birlesik_max:
+            raise ValueError("birlesik_min, birlesik_max'tan büyük olamaz")
+        # Gizlilik (5.1.8): küçük binada kamera sayısı ayrı yazılmaz
+        if self.kamera_iceride is not None and self.daire_sayisi < config.KUCUK_BINA_DAIRE_ESIGI:
+            raise ValueError("küçük binada (daire < KUCUK_BINA_DAIRE_ESIGI) kamera_iceride yazılmaz")
         if self.aktif_hane_min is not None and self.aktif_hane_max is not None:
             if not self.aktif_hane_min <= self.aktif_hane_max <= self.daire_sayisi:
                 raise ValueError("aktif_hane_min <= aktif_hane_max <= daire_sayisi olmalı")
@@ -261,6 +275,23 @@ class BinaDurumuDosyasi(_Taban):
     bildirimler: list[BinaDurumu]
 
 
+class BinaKamera(_Taban):
+    bina_id: str
+    iceride: int = Field(ge=0)
+    giren_toplam: int = Field(ge=0)
+    cikan_toplam: int = Field(ge=0)
+    son_sifirlama: str | None = None
+    gecis_sifirlamadan_beri: int = Field(default=0, ge=0)
+    hata: dict | None = None
+    guncelleme: str
+
+
+class BinaKameraDosyasi(_Taban):
+    """4.10 — KİLİTLİ ALAN (data/raw/cache/bina_kamera.json). data/shared'a konmaz; sadece kilit okur."""
+    meta: Meta
+    binalar: list[BinaKamera]
+
+
 SEMALAR: dict[str, type[BaseModel]] = {
     "binalar.json": BinalarDosyasi,
     "denetim_kaydi.json": DenetimDosyasi,
@@ -271,6 +302,7 @@ SEMALAR: dict[str, type[BaseModel]] = {
     "deprem.json": DepremDosyasi,
     "ihtiyac.json": IhtiyacDosyasi,
     "bina_durumu.json": BinaDurumuDosyasi,
+    "bina_kamera.json": BinaKameraDosyasi,   # kilitli alan; io.DOSYALAR'da yok (paylaşılmaz)
 }
 
 

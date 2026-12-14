@@ -78,5 +78,14 @@ IHTIYAC_KISI_BASI = {
 IHTIYAC_KISI_BASINA_SOBA = 25   # VARSAYIM: Sphere'de sayı yok (s.292 sadece genel termal konfor)
 IHTIYAC_KATSAYILARI_DOGRULANDI = True   # su, gıda, kapalı alan el kitabından doğrulandı (14 Aralık)
 IHTIYAC_VARSAYIMLAR = ["battaniye_adet: ilave battaniye sayısı (1) ekip varsayımı", "kisi_basina_soba: ekip varsayımı"]
+# Apartman kapsamı (14 Aralık, mentor): giriş kamerası + sayaç birleşimi (CLAUDE.md 4.10, 5.1.7–8, 7.2.1, 7.5)
+KAMERA_GONDERIM_SN = 60          # kamera sayımı merkeze bu aralıkla yazılır (kilitli alan)
+KUCUK_BINA_DAIRE_ESIGI = 4       # bundan az daireli binada kamera sayısı ayrı gösterilmez
+KAMERA_HATA_SIGMA0 = 1.0         # VARSAYIM: ölçüm yoksa kamera sayımının taban standart sapması (kişi)
+KAMERA_BIRIKME_K = 0.02          # VARSAYIM: sıfırlamadan beri her geçiş başına eklenen varyans
+KAYNAK_TUTARSIZ_ESIGI = 0.01     # birleşimde etkin ağırlık bundan küçükse "tutarsiz"
+SIM_TOHUM = 2026                 # "Deprem simüle et" varsayılan tohumu (tekrarlanabilir)
+SIM_KAMERALI_BINA_ORANI = 0.6    # simülasyonda girişinde kamera olan bina oranı
+
 IHTIYAC_KAYNAK = ("Sphere El Kitabı 2018 (Türkçe): su s.130, gıda s.225, yaşam alanı s.286 (soğuk iklim), "
                   "battaniye s.291; soba ve ilave battaniye ekip varsayımı")
