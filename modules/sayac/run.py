@@ -93,6 +93,13 @@ def binalar_dosyasi(afet_ilani: bool, okunan: dict | None = None, metrikler: dic
         m["dogrulama"] = {"f1": metrikler["test_geceleri"]["f1"],
                           "f1_makro": metrikler["test_geceleri"]["f1_makro"],
                           "aralik_kapsama": metrikler["aralik_kapsama"]["gerceklesen"]}
+        if "esik" in metrikler:
+            e = metrikler["esik"]
+            m["dogrulama"].update({
+                "dolu_esigi": e["secilen"]["esik"],
+                "dolu_bos_sanilan": e["secilen"]["dolu_bos_sanilan"],          # tehlikeli hata (test)
+                "dolu_bos_sanilan_orani": e["secilen"]["dolu_bos_sanilan_orani"],
+                "herkes_evde_f1_makro": e["herkes_evde"]["f1_makro"]})
     okunan = okunan or {}
     return {"meta": m, "binalar": okunan.get("binalar", []), "verisiz_binalar": okunan.get("verisiz_binalar", [])}
 

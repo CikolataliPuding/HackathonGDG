@@ -68,6 +68,11 @@ TATIL_GECMISTE_ORANI = 0.15          # geçmiş haftalarda tatile çıkmış han
 MISAFIRLIK_OLASILIGI = 0.03          # herhangi bir gece başka yerde kalma olasılığı
 GECE_VARDIYASI_OLASILIGI = 0.6       # vardiyalı hanenin bir gece çalışma olasılığı
 
+# Dayanıklılık testi (#40) için kaydırılabilen ayarlar; varsayılanlar eğitim verisidir.
+UYKU_KAYMASI_SAAT = 0                # + geç yatma/kalkma, - erken
+AKSAM_AKTIVITE_CARPANI = 1.0         # < 1: akşam daha az aktif (ör. yaşlı haneler)
+TABAN_GURULTU_KWH = 0.008            # taban yükteki saatlik gürültü (std)
+
 
 def _zamanlar() -> pd.DatetimeIndex:
     deprem = pd.Timestamp(config.DEPREM_ZAMANI)
@@ -98,7 +103,69 @@ def _binalari_uret(rng: np.random.Generator) -> pd.DataFrame:
     for i, idx in enumerate(secilen):
         binalar.loc[idx, "veri_eksik_neden"] = VERISIZ_NEDENLER[i % len(VERISIZ_NEDENLER)]
     binalar["son_okuma_zamani"] = _son_okuma_zamanlari(binalar)
+    _gercek_binalara_oturt(binalar, {m["mahalle"]: (m.get("lat"), m.get("lon")) for m in mahalleler["mahalleler"]})
     return binalar
+
+
+# --- Gerçekçi harita: binalar OSM'deki gerçek bina şekillerine oturur -----------------------
+KONUT_TURLERI = {"yes", "residential", "apartments", "house", "detached", "terrace", "semidetached_house"}
+TABAN_ALANI_M2 = (60, 2500)        # bundan küçük (kulübe) ya da büyük (fabrika, AVM) şekiller alınmaz
+MAHALLE_YARICAPI_M = 600           # mahalle merkezine bu uzaklıktan yakın şekiller o mahalleye aday
+
+
+def _bina_sekilleri() -> pd.DataFrame:
+    """Harita altlığındaki (OSM) konut olabilecek bina şekilleri: merkez noktası ve taban alanı."""
+    from modules.ortak.harita import altlik_verisi
+
+    altlik = altlik_verisi()
+    if not altlik:
+        return pd.DataFrame(columns=["lat", "lon", "alan_m2"])
+    satirlar = []
+    for f in altlik.get("features", []):
+        o = f.get("properties", {})
+        if o.get("tur") != "bina" or o.get("bina_turu", "yes") not in KONUT_TURLERI:
+            continue
+        if f["geometry"]["type"] != "Polygon":
+            continue
+        halka = np.asarray(f["geometry"]["coordinates"][0], float)     # [boylam, enlem]
+        lat0 = np.radians(halka[:, 1].mean())
+        x = np.radians(halka[:, 0]) * 6371000 * np.cos(lat0)
+        y = np.radians(halka[:, 1]) * 6371000
+        alan = 0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))   # Gauss alan formülü
+        if TABAN_ALANI_M2[0] <= alan <= TABAN_ALANI_M2[1]:
+            satirlar.append({"lat": round(float(halka[:-1, 1].mean()), 5),
+                             "lon": round(float(halka[:-1, 0].mean()), 5), "alan_m2": round(float(alan))})
+    return pd.DataFrame(satirlar)
+
+
+def _gercek_binalara_oturt(binalar: pd.DataFrame, merkezler: dict) -> None:
+    """Her sentetik binayı kendi mahallesindeki gerçek bir OSM bina şekline taşır (yerinde).
+
+    Konum dışında hiçbir şey değişmez (tüketim verisi ve model sonuçları aynı kalır). Eşleştirme
+    büyüklüğe göredir: daire sayısı büyük olan bina, taban alanı büyük olan şekle oturur.
+    Altlık yoksa ya da mahallede yeterli şekil yoksa eski (merkez çevresine dağıtılmış) konum kalır.
+    """
+    sekiller = _bina_sekilleri()
+    if sekiller.empty:
+        return
+    kullanilan: set[int] = set()
+    for mahalle, grup in binalar.groupby("mahalle", sort=False):
+        lat0, lon0 = merkezler.get(mahalle, (None, None))
+        if lat0 is None:
+            continue
+        uzaklik = np.hypot((sekiller["lat"] - lat0) * 111_000,
+                           (sekiller["lon"] - lon0) * 111_000 * np.cos(np.radians(lat0)))
+        adaylar = sekiller[(uzaklik <= MAHALLE_YARICAPI_M) & ~sekiller.index.isin(kullanilan)]
+        if len(adaylar) < len(grup):
+            continue
+        # merkeze en yakın adaylardan mahalledeki bina sayısı kadarı, sonra büyüklük sırasıyla eşle
+        secilen = adaylar.loc[uzaklik[adaylar.index].nsmallest(len(grup) * 3).index]
+        secilen = secilen.sample(n=len(grup), random_state=TOHUM + 2).sort_values("alan_m2", kind="stable")
+        hedef = grup.sort_values("daire_sayisi", kind="stable").index
+        binalar.loc[hedef, "lat"] = secilen["lat"].to_numpy()
+        binalar.loc[hedef, "lon"] = secilen["lon"].to_numpy()
+        binalar.loc[hedef, "taban_alani_m2"] = secilen["alan_m2"].to_numpy()
+        kullanilan.update(secilen.index)
 
 
 def _son_okuma_zamanlari(binalar: pd.DataFrame) -> list[str | None]:
@@ -130,8 +197,8 @@ def _hane_doluluk(profil: str, zamanlar: pd.DatetimeIndex, rng: np.random.Genera
     n_gun = int(gun.max()) + 1
 
     dolu = np.ones(H, bool)
-    yatma = int(rng.integers(22, 26))     # 22..25 (25 = gece 01:00)
-    kalkma = int(rng.integers(6, 9))
+    yatma = int(rng.integers(22, 26)) + UYKU_KAYMASI_SAAT     # 22..25 (25 = gece 01:00)
+    kalkma = int(rng.integers(6, 9)) + UYKU_KAYMASI_SAAT
     if yatma < 24:
         uyku = (saat >= yatma) | (saat < kalkma)
     else:
@@ -182,9 +249,9 @@ def _tuketim(dolu: np.ndarray, uyuyor: np.ndarray, saat: np.ndarray, kisi: int,
     """
     H = len(dolu)
     taban = rng.uniform(0.04, 0.12)                      # buzdolabı, modem, bekleme
-    c = taban + rng.normal(0, 0.008, H)
+    c = taban + rng.normal(0, TABAN_GURULTU_KWH, H)
     uyanik = dolu & ~uyuyor
-    ort = np.where((saat >= 18) & (saat < 23), 0.35,     # akşam: ışık, ocak, TV
+    ort = np.where((saat >= 18) & (saat < 23), 0.35 * AKSAM_AKTIVITE_CARPANI,     # akşam: ışık, ocak, TV
                    np.where((saat >= 7) & (saat < 9), 0.20, 0.12))
     olcek = (0.5 + 0.2 * kisi) * rng.uniform(0.7, 1.3)
     c += np.where(uyanik, rng.gamma(2.0, ort * olcek / 2.0), 0.0)
@@ -241,7 +308,9 @@ def _parmak_izi() -> str:
         "ayarlar": [TOHUM, GUN_SAYISI, BINA_SAYISI_MAHALLE, DAIRE_SAYISI, VERISIZ_BINA_ORANI,
                     PROFILLER, HANE_BUYUKLUGU, TATIL_DEPREMDE_ORANI, TATIL_GECMISTE_ORANI,
                     MISAFIRLIK_OLASILIGI, GECE_VARDIYASI_OLASILIGI, config.DEPREM_ZAMANI,
-                    OKUMA_GECIKMESI_GUNCEL_DK, OKUMA_GECIKMESI_ESKI_DK, ESKI_BINA_ORANI],
+                    OKUMA_GECIKMESI_GUNCEL_DK, OKUMA_GECIKMESI_ESKI_DK, ESKI_BINA_ORANI,
+                    "osm-oturtma-v1", KONUT_TURLERI, TABAN_ALANI_M2, MAHALLE_YARICAPI_M,
+                    UYKU_KAYMASI_SAAT, AKSAM_AKTIVITE_CARPANI, TABAN_GURULTU_KWH],
         "mahalleler": [[m["mahalle"], m.get("lat"), m.get("lon")] for m in mahalleler["mahalleler"]],
     }
     return hashlib.sha256(json.dumps(girdi, sort_keys=True, default=str).encode()).hexdigest()[:16]

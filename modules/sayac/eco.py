@@ -141,6 +141,7 @@ def dogrula() -> dict:
         "auc_model": round(roc_auc_score(y, p), 3) if 0 < y.sum() < len(y) else None,
         "auc_sadece_0300": round(roc_auc_score(y, t03), 3) if 0 < y.sum() < len(y) else None,
         "hep_dolu_deseydik_dogruluk": round(float(y.mean()), 3),
+        "esik": model.esik_raporu(y, p),               # #39: config.DOLU_ESIGI'nde tehlikeli hata
     }
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     (CACHE_DIR / "sayac_eco_dogrulama.json").write_text(

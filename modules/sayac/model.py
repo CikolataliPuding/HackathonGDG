@@ -134,6 +134,31 @@ def _yeni_model(tur: str = "lojistik_regresyon"):
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
 
 
+ESIK_TABLOSU = (0.5, 0.3, 0.15)
+
+
+def _hatalar(y, p, esik: float) -> dict:
+    tahmin = (p >= esik).astype(int)
+    tehlikeli = int(((y == 1) & (tahmin == 0)).sum())      # dolu evi "boş" sanma
+    return {"esik": esik, "dolu_bos_sanilan": tehlikeli,
+            "dolu_bos_sanilan_orani": round(tehlikeli / max(int((y == 1).sum()), 1), 4),
+            "bos_dolu_sanilan": int(((y == 0) & (tahmin == 1)).sum()),
+            "f1_makro": round(f1_score(y, tahmin, average="macro"), 3)}
+
+
+def esik_raporu(y: np.ndarray, p: np.ndarray) -> dict:
+    """#39: config.DOLU_ESIGI'nde karışıklık + birkaç eşik + "herkes evde" karşılaştırması (test haneleri).
+
+    Eşik sadece raporlama içindir; bina aralığı olasılıktan simüle edilir, hiçbir bina aramadan çıkmaz.
+    """
+    herkes = np.ones_like(y)
+    return {"secilen": _hatalar(y, p, config.DOLU_ESIGI),
+            "tablo": [_hatalar(y, p, e) for e in ESIK_TABLOSU],
+            "herkes_evde": {"dolu_bos_sanilan": 0, "bos_dolu_sanilan": int((y == 0).sum()),
+                            "f1_makro": round(f1_score(y, herkes, average="macro"), 3)},
+            "test_gece": int(len(y)), "test_dolu": int(y.sum())}
+
+
 def _skorlar(y, tahmin) -> dict:
     return {"dogruluk": round(accuracy_score(y, tahmin), 3),
             "f1": round(f1_score(y, tahmin), 3),
@@ -168,9 +193,10 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None,
     test_haneleri[tst["hane_no"].unique()] = True
     dm = test_haneleri & ~eksik_d & ~np.isnan(K[:, deprem_i])
 
-    karsilastirma = {}
+    karsilastirma, test_olasilik = {}, {}
     for tur in MODEL_TURLERI:
         m = _yeni_model(tur).fit(egt[OZELLIKLER], egt["y"])
+        test_olasilik[tur] = m.predict_proba(tst[OZELLIKLER])[:, 1]
         karsilastirma[tur] = {
             "test_geceleri": _skorlar(tst["y"], m.predict(tst[OZELLIKLER])),
             "test_deprem_gecesi": _skorlar(L[dm, deprem_i], m.predict(X_d[dm])),
@@ -186,6 +212,7 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None,
         **{k: v for k, v in karsilastirma[secilen].items()},
         "gece_tuzagi_sadece_0300": _skorlar(tst["y"], taban_cizgi.predict(tst[["tuketim_0300"]])),
         "karsilastirma": karsilastirma,
+        "esik": esik_raporu(tst["y"].to_numpy(), test_olasilik[secilen]),
         "egitim_ornek": len(egt), "test_ornek": len(tst),
     }
 
@@ -294,9 +321,77 @@ def _kapsama(t, binalar: pd.DataFrame, dolu_deprem: np.ndarray, haneler_idx: pd.
             "bina": int(len(binalar))}
 
 
+# --- Dayanıklılık testi (#40) ------------------------------------------------------------
+SENARYOLAR = [
+    ("Farklı tohum (aynı ayarlar)", {}, 101),
+    ("Uyku 2 saat geç", {"UYKU_KAYMASI_SAAT": 2}, 102),
+    ("Uyku 1 saat erken", {"UYKU_KAYMASI_SAAT": -1}, 103),
+    ("Deprem gecesi tatil %20 (%8 yerine)", {"TATIL_DEPREMDE_ORANI": 0.20}, 104),
+    ("Akşam aktivitesi yarıya, taban gürültülü", {"AKSAM_AKTIVITE_CARPANI": 0.5, "TABAN_GURULTU_KWH": 0.03}, 105),
+]
+
+
+def _uret_ayarli(ayarlar: dict, tohum: int) -> dict:
+    eski = {k: getattr(veri, k) for k in ayarlar}
+    try:
+        for k, v in ayarlar.items():
+            setattr(veri, k, v)
+        return veri.uret(tohum=tohum)
+    finally:
+        for k, v in eski.items():
+            setattr(veri, k, v)
+
+
+def dayaniklilik() -> list[dict]:
+    """Varsayılan ayarlarda eğitilen modeli, farklı ayarlarla üretilmiş verilerde sınar (yeniden ayar yok).
+
+    Kaydırılmış verideki bütün haneler model için yenidir; her gece (deprem gecesi dahil) test edilir.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    t = veri.yukle()
+    K, L, _, zamanlar = _matrisler(t)
+    hedefler = _hedef_indeksler(zamanlar)
+    ek = _egitim_kumesi(K, L, hedefler[:-1])
+    secilen = egit_ve_tahmin_et(t)["metrikler"]["model"]
+    mdl = _yeni_model(secilen).fit(ek[OZELLIKLER], ek["y"])
+
+    sonuclar = []
+    for ad, ayarlar, tohum in SENARYOLAR:
+        t2 = _uret_ayarli(ayarlar, tohum)
+        K2, L2, haneler2, z2 = _matrisler(t2)
+        ek2 = _egitim_kumesi(K2, L2, _hedef_indeksler(z2))
+        y, p = ek2["y"].to_numpy().astype(int), mdl.predict_proba(ek2[OZELLIKLER])[:, 1]
+        deprem_i = len(z2) - 1
+        Xd, eksikd = ozellikler(K2, deprem_i, _son_gecerli_indeksler(t2, haneler2, z2, deprem_i))
+        pd_ = pd.Series(np.nan, index=haneler2)
+        pd_[~eksikd] = mdl.predict_proba(Xd[~eksikd])[:, 1]
+        binalar, _ = _bina_toplami(t2, pd_, pd.Series(np.isnan(K2).all(axis=1), index=haneler2))
+        kapsama = _kapsama(t2, binalar, L2[:, deprem_i], haneler2)
+        e = _hatalar(y, p, config.DOLU_ESIGI)
+        sonuclar.append({"senaryo": ad, "gece": int(len(y)), "bos_orani": round(float(1 - y.mean()), 3),
+                         "f1_makro": _skorlar(y, (p >= 0.5).astype(int))["f1_makro"],
+                         "auc": round(roc_auc_score(y, p), 3),
+                         "dolu_bos_sanilan_orani": e["dolu_bos_sanilan_orani"],
+                         "aralik_kapsama": kapsama["gerceklesen"]})
+        print(f"[dayaniklilik] {ad}: {sonuclar[-1]}")
+    CACHE_DIR_ = veri.RAW_DIR / "cache"
+    CACHE_DIR_.mkdir(parents=True, exist_ok=True)
+    import json
+    (CACHE_DIR_ / "sayac_dayaniklilik.json").write_text(json.dumps(sonuclar, ensure_ascii=False, indent=2),
+                                                        encoding="utf-8")
+    return sonuclar
+
+
 def main() -> None:
+    import argparse
     import json
 
+    a = argparse.ArgumentParser(description="Rol 2 doluluk modeli")
+    a.add_argument("--dayaniklilik", action="store_true", help="farklı ayarlarla üretilmiş verilerde sına (#40)")
+    if a.parse_args().dayaniklilik:
+        dayaniklilik()
+        return
     s = egit_ve_tahmin_et()
     print(json.dumps(s["metrikler"], ensure_ascii=False, indent=2))
     print(s["binalar"].head().to_string())

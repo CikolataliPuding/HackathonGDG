@@ -35,6 +35,45 @@ Model **sadece sentetik veriyle** eğitildi, sonra hiç görmediği 5 gerçek İ
   "kesin doğruluk şu" diyemeyiz.
 - Kaynak: Kleiminger, Beckel, Santini (2015), UbiComp; veri DOI 10.5905/ethz-1007-35, CC BY 4.0.
 
+## Hangi hata daha tehlikeli? (#39)
+
+Dolu evi "boş" sanmak tehlikeli (o bina arama sırasında geri düşer); boş evi "dolu" sanmak sadece fazladan
+arama. Bu yüzden eşik 0,5 değil **0,3** (`config.DOLU_ESIGI`), sadece test haneleriyle seçildi:
+
+| Eşik (test haneleri, 2.374 gece) | Dolu evi "boş" sanma | Boş evi "dolu" sanma | Makro F1 |
+|---|---|---|---|
+| 0,5 | 27 (%1,42) | 154 | 0,867 |
+| **0,3** | **9 (%0,47)** | 195 | 0,841 |
+| 0,15 | 9 (%0,47) | 198 | 0,838 |
+| "Herkes evde" | 0 | 476 (hepsi) | 0,444 |
+| Gerçek veri, ECO, eşik 0,3 (149 gece) | 4 / 135 (%3) | 3 / 14 | 0,866 |
+
+- Söylenecek cümle: *"Model hiçbir binayı aramadan çıkarmaz, sadece arama sırasını belirler."* Eşik sadece raporlama
+  içindir; bina kişi aralığı olasılıktan simüle edilir.
+- Sınır: gerçek veride (ECO) tehlikeli hata sentetiktekinden yüksek (%3'e karşı %0,5); örnek küçük (5 hane).
+
+## Kendi verimizin dışında: dayanıklılık (#40)
+
+Varsayılan ayarlarda eğitilen model, **yeniden ayarlanmadan** farklı ayarlarla üretilmiş verilerde
+(`python -m modules.sayac.model --dayaniklilik`):
+
+| Senaryo | Makro F1 | AUC | Dolu evi "boş" sanma (eşik 0,3) | Aralık kapsama (hedef %80) |
+|---|---|---|---|---|
+| Farklı tohum, aynı ayarlar | 0,885 | 0,951 | %0,7 | %80 |
+| Uyku 2 saat geç | 0,897 | 0,984 | %0,2 | %79 |
+| Uyku 1 saat erken | 0,865 | 0,918 | %0,9 | %94 |
+| Deprem gecesi tatil %20 (%8 yerine) | 0,894 | 0,950 | %0,6 | %78 |
+| Akşam aktivitesi yarıya, taban gürültülü | **0,727** | 0,895 | %0,2 | %89 |
+
+- En büyük düşüş: akşamları az aktif (ör. yaşlı) hanelerde F1 0,73'e iniyor. Model akşam aktivitesine dayandığı için
+  beklenen bir sınır; ayırt etme gücü (AUC 0,90) yine de korunuyor.
+- Tatil oranı artınca aralık kapsaması %78'e iniyor (hedefin biraz altında).
+
+## Harita
+
+Binalar uydurma noktalar değil: her sentetik bina, kendi mahallesindeki **gerçek bir OSM bina şekline** oturtuldu
+(büyük apartman büyük tabana). Adlar, daire sayıları ve kişiler sentetik; konumlar gerçek binalar.
+
 ## Gece tuzağı (en güçlü hikâye)
 
 | Yaklaşım | Makro F1 |

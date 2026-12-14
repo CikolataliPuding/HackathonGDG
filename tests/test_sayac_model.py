@@ -87,3 +87,29 @@ def test_veri_yasi_alanlari(sonuc):
     assert (b["veri_durumu"] == beklenen).all()
     assert (b["veri_durumu"] == "eski").any() and (b["veri_durumu"] == "guncel").any()
     assert (v["veri_durumu"] == "yok").all() and "veri_yasi_dk" not in v.columns
+
+
+def test_esik_raporu_tehlikeli_hatayi_ve_herkes_evdeyi_gosterir(sonuc):
+    # #39: eşik test hanelerinde; tehlikeli hata (dolu evi boş sanma) düşük, "herkes evde" kıyası var
+    import config
+
+    e = sonuc["metrikler"]["esik"]
+    assert e["secilen"]["esik"] == config.DOLU_ESIGI
+    assert e["secilen"]["dolu_bos_sanilan_orani"] <= 0.02
+    assert e["herkes_evde"]["dolu_bos_sanilan"] == 0
+    assert e["secilen"]["f1_makro"] > e["herkes_evde"]["f1_makro"]
+    yuksek = next(x for x in e["tablo"] if x["esik"] == 0.5)
+    assert e["secilen"]["dolu_bos_sanilan"] <= yuksek["dolu_bos_sanilan"]   # düşük eşik tehlikeli hatayı azaltır
+
+
+def test_esik_bina_araligini_daraltmaz(sonuc):
+    # Eşik sadece raporlama: hiçbir bina aramadan çıkmaz, aralık olasılıktan simüle edilir
+    b = sonuc["binalar"]
+    assert (b["kisi_max"] > 0).all()
+
+
+def test_kaydirilmis_veri_ayarlari_geri_alinir():
+    # #40: senaryo ayarları sadece o üretim için; modülün varsayılanları bozulmaz
+    eski = veri.UYKU_KAYMASI_SAAT
+    t = model._uret_ayarli({"UYKU_KAYMASI_SAAT": 2}, tohum=11)
+    assert veri.UYKU_KAYMASI_SAAT == eski and len(t["haneler"]) > 0
