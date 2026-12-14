@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AYAZ · Kış Depremi Komuta Merkezi</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body data-mod="normal">
+<div id="harita" aria-label="Erzincan 3D şehir haritası"></div>
+<div class="vinyet" aria-hidden="true"></div>
+
+<header class="serit">
+  <div class="marka"><span class="logo">AYAZ</span><span class="mod" id="modRozeti">NORMAL GÜN</span></div>
+  <div class="senaryo" id="senaryo">Senaryo · 14.12.2026 03:00 · −15 °C · rüzgâr 20 km/sa</div>
+  <div class="kilit-ozet" id="kilitOzet"><span class="nokta"></span><span>Kilit kapalı</span></div>
+  <div class="rozetler"><span class="rozet sentetik" id="sentetikRozet">SENTETİK VERİ</span><span class="yenileme" id="yenileme">—</span></div>
+</header>
+
+<nav class="ray" aria-label="Bölümler">
+  <a href="#giris" data-bolum="giris"><i></i><span>Gece</span></a>
+  <a href="#zemin" data-bolum="zemin"><i></i><span>Zemin</span></a>
+  <a href="#kilit" data-bolum="kilit"><i></i><span>Kilit</span></a>
+  <a href="#kim" data-bolum="kim"><i></i><span>Kim nerede?</span></a>
+  <a href="#isinma" data-bolum="isinma"><i></i><span>Isınma</span></a>
+  <a href="#kanit" data-bolum="kanit"><i></i><span>Kanıt</span></a>
+  <a href="#denetim" data-bolum="denetim"><i></i><span>Denetim</span></a>
+  <a href="#yol" data-bolum="yol" class="soluk"><i></i><span>Yol haritası</span></a>
+</nav>
+
+<main class="akis">
+  <!-- 1 -->
+  <section class="bolum kahraman" id="giris" data-kamera="giris">
+    <p class="ust-baslik">Erzincan · 14 Aralık 2026 · 03:00</p>
+    <h1>Gece üçte, eksi on beş derecede<br><em>kim nerede?</em></h1>
+    <p class="giris-metin">Kışın gece olan bir depremden sonra en büyük tehlike çoğu zaman enkaz değil, soğuk.
+      AYAZ; zemin duyarlılığını, akıllı sayaç verisini ve ısınma merkezlerini tek bir haritada birleştirir.</p>
+    <div class="kpi-satir">
+      <div class="kpi"><span>Hava</span><strong id="kpiHava">−15 °C</strong><small>rüzgâr soğuğu <b id="kpiSoguk">−24 °C</b></small><em class="rozet senaryo">SENARYO</em></div>
+      <div class="kpi"><span>Mahalle</span><strong id="kpiMahalle">7</strong><small>OSM'den gerçek konumlar</small><em class="rozet gercek">GERÇEK</em></div>
+      <div class="kpi"><span>Isınma merkezi</span><strong id="kpiMerkez">4</strong><small id="kpiKapasite">— kişi kapasite</small><em class="rozet gercek">GERÇEK</em></div>
+    </div>
+    <div class="kaydir-ipucu" aria-hidden="true"><span></span>Kaydır</div>
+  </section>
+
+  <!-- 2 -->
+  <section class="bolum" id="zemin" data-kamera="zemin">
+    <article class="kart">
+      <header><p class="ust-baslik">01 · Risk</p><h2>Zemin ve soğuk</h2><em class="rozet senaryo">SENARYO + TAHMİN</em></header>
+      <p>Mahalle dolguları <b>zemin duyarlılığı ağırlığını</b> ve soğuk riski kademesini gösterir.
+        Bu bir bina hasar tahmini değildir (Özşahin ve Eroğlu, 2019).</p>
+      <div class="risk-ozet" id="riskOzet"></div>
+      <table class="tablo" id="mahalleTablo"><thead><tr><th>Mahalle</th><th>Zemin</th><th>Hasar ol.</th><th>Rüzgâr soğuğu</th><th>Kademe</th></tr></thead><tbody></tbody></table>
+      <p class="dipnot">Gaz ve elektrik kesintileri <b>senaryo varsayımıdır</b> (config.py); haritada kesikli mor çerçeve.</p>
+    </article>
+  </section>
+
+  <!-- 3 -->
+  <section class="bolum" id="kilit" data-kamera="kilit">
+    <article class="kart kilit-kart">
+      <header><p class="ust-baslik">02 · Gizlilik</p><h2>Acil durum kilidi</h2><em class="rozet gercek">ÇALIŞIYOR</em></header>
+      <p>Normal günde hiçbir doluluk tahmini dışarı çıkmaz. Bina düzeyindeki tahmin ancak afet ilanıyla,
+        <b id="kilitSure">120 dakikalığına</b> açılır; her okuma denetim kaydına yazılır ve kilit süresi dolunca kendiliğinden kapanır.</p>
+      <div class="kilit-durum" id="kilitDurum">
+        <div class="halka"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="iz"/><circle cx="60" cy="60" r="52" class="dolgu" id="kilitHalka"/></svg><span id="kilitKalan">KAPALI</span></div>
+        <dl><dt>Açan</dt><dd id="kilitKim">—</dd><dt>Gerekçe</dt><dd id="kilitGerekce">—</dd><dt>Bitiş</dt><dd id="kilitBitis">—</dd></dl>
+      </div>
+      <form class="afet-form" id="afetForm">
+        <label>Kim<input name="kim" value="AFAD-Koordinasyon" maxlength="80" required></label>
+        <label>Gerekçe<input name="gerekce" value="Afet ilanı" maxlength="160" required></label>
+        <button type="submit" class="dugme birincil" id="afetDugme">Afet ilan et · kilidi aç</button>
+        <button type="button" class="dugme" id="kapatDugme" hidden>Kilidi kapat</button>
+      </form>
+    </article>
+  </section>
+
+  <!-- 4 -->
+  <section class="bolum" id="kim" data-kamera="kim">
+    <article class="kart genis">
+      <header><p class="ust-baslik">03 · Akıllı sayaç</p><h2>Kim nerede?</h2><em class="rozet tahmin">TAHMİN</em></header>
+      <p>Bina yüksekliği, binadaki <b>tahmini kişi aralığının</b> üst sınırıyla büyür. Gri binalarda sayaç verisi yok:
+        <b>veri yok, insan olmadığı anlamına gelmez.</b> Turuncu kenar: 60 dk'dan eski veri. Kırmızı: sahadan yıkık bildirildi.</p>
+      <div class="kilitli-ortu" id="kimOrtu"><strong>Kilit kapalı</strong><span>Afet ilanı yok. Bina düzeyinde doluluk verisi paylaşılmıyor.</span></div>
+      <div class="sayilar" id="kimSayilar"></div>
+      <div class="bina-liste" id="binaListe"></div>
+      <p class="dipnot" id="kaynakNot">Tüketim: gerçek Londra kış eğrileri (LCL, CC BY 4.0) · Etiket: sentetik · %80 güven aralığı</p>
+    </article>
+  </section>
+
+  <!-- 5 -->
+  <section class="bolum" id="isinma" data-kamera="isinma">
+    <article class="kart">
+      <header><p class="ust-baslik">04 · Isınma ve tahliye</p><h2>Herkes nereye gitmeli?</h2><em class="rozet gercek">CANLI SAYIM</em></header>
+      <p>Önce kritik mahalleler; %90'ı dolan merkezden sonrakine geçilir. Sütun yüksekliği merkezin anlık doluluğu.
+        Kapı kamerası görüntüyü cihazda işler, sunucuya yalnızca sayı gelir.</p>
+      <div class="merkez-liste" id="merkezListe"></div>
+      <ul class="uyarilar" id="uyarilar"></ul>
+    </article>
+  </section>
+
+  <!-- 6 -->
+  <section class="bolum" id="kanit" data-kamera="kanit">
+    <article class="kart genis">
+      <header><p class="ust-baslik">05 · Kanıt</p><h2>Model ne kadar güvenilir?</h2><em class="rozet tahmin">DOĞRULAMA</em></header>
+      <div class="grafikler">
+        <figure><figcaption>Makro F1 · sentetik test haneleri</figcaption><div class="cubuklar" id="grafikSentetik"></div></figure>
+        <figure><figcaption>AUC · <b>gerçek etiketli</b> ECO, 5 İsviçre hanesi, kış</figcaption><div class="cubuklar" id="grafikEco"></div></figure>
+        <figure><figcaption>Dayanıklılık · yeniden ayarlanmadan, makro F1</figcaption><div class="cubuklar" id="grafikDayanik"></div></figure>
+      </div>
+      <p class="vurgu">Gece 03:00 tüketimi tek başına işe yaramaz: uyuyan dolu ev ile boş ev aynı görünür. Model önceki akşama bakar.</p>
+      <p class="dipnot">Model hiçbir binayı aramadan çıkarmaz, sadece arama sırasını belirler. Sınırlar: ECO 5 hane / 14 boş gece; doğruluk sentetik etiketle ölçüldü.</p>
+    </article>
+  </section>
+
+  <!-- 7 -->
+  <section class="bolum" id="denetim" data-kamera="denetim">
+    <article class="kart">
+      <header><p class="ust-baslik">06 · Hesap verebilirlik</p><h2>Denetim kaydı</h2><em class="rozet gercek">SADECE EKLEME</em></header>
+      <div class="zincir" id="zincirDurum"></div>
+      <ol class="zaman-cizgisi" id="denetimListe"></ol>
+    </article>
+  </section>
+
+  <!-- 8 -->
+  <section class="bolum son" id="yol" data-kamera="yol">
+    <article class="kart yol-kart">
+      <header><p class="ust-baslik">Yol haritası</p><h2>Henüz geliştirilmedi</h2><em class="rozet yol">YOL HARİTASI</em></header>
+      <ul class="yol-liste">
+        <li><b>Deprem erken uyarı</b><span>Uyarı saniyeler mertebesindedir; depremin dakikalar önce tahmini iddia edilmez.</span></li>
+        <li><b>Enkaz altı yaşam belirtisi</b><span>Termal · akustik · radar · gaz. Termal kamera betonun arkasını görmez; bulgular olasılıktır, doğrulama ekip teyidiyle.</span></li>
+        <li><b>AGİS acil geçiş</b><span>Kar, enkaz ve sıvılaşma riskli yolları atlayan soba ve jeneratör rotası.</span></li>
+        <li><b>YerNabzı</b><span>Uydu ile zemin izleme.</span></li>
+      </ul>
+    </article>
+  </section>
+</main>
+
+<aside class="lejant" id="lejant"></aside>
+<div class="atif">© OpenStreetMap katkıcıları (ODbL) · MapLibre</div>
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="binaDialog" class="kart dialog">
+  <form method="dialog" id="binaForm">
+    <header><p class="ust-baslik">Sahadan bildirim</p><h2 id="binaBaslik">Bina</h2></header>
+    <p id="binaBilgi" class="bina-bilgi"></p>
+    <p class="dipnot">Sistem binanın yıkılıp yıkılmadığını tahmin etmez; bu bilgi sahadaki ekipten gelir ve denetim kaydına yazılır.</p>
+    <label>Kim<input name="kim" value="AKUT ekip 3" maxlength="80" required></label>
+    <label>Gerekçe<input name="gerekce" value="Telsiz bildirimi" maxlength="160" required></label>
+    <div class="dugmeler">
+      <button value="yikik" class="dugme tehlike">Yıkık bildir</button>
+      <button value="saglam" class="dugme">Sağlam bildir</button>
+      <button value="iptal" class="dugme hayalet" formnovalidate>Vazgeç</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="harita.js"></script>
+<script src="uygulama.js"></script>
+</body>
+</html>
