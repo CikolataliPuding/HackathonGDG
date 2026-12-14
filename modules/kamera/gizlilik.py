@@ -126,11 +126,23 @@ def _birlestir(adaylar: list[tuple[Kutu, str]]) -> list[tuple[Kutu, str]]:
 
 
 def _cascade_yukle(dosya: str) -> cv2.CascadeClassifier:
-    yol = cv2.data.haarcascades + dosya
-    cascade = cv2.CascadeClassifier(yol)
+    """Haar cascade yükler; yüklenemezse RuntimeError.
+
+    OpenCV 5'te cv2.CascadeClassifier ana modülde yok (#8); AttributeError da aynı hataya çevrilir.
+    """
+    try:
+        yol = cv2.data.haarcascades + dosya
+        cascade = cv2.CascadeClassifier(yol)
+    except AttributeError as hata:
+        raise RuntimeError(f"bu OpenCV sürümünde ({cv2.__version__}) Haar cascade yok: {hata}") from hata
     if cascade.empty():
         raise RuntimeError(f"Haar cascade yüklenemedi: {yol}")
     return cascade
+
+
+def _yuz_tespiti_yok(neden: str) -> SystemExit:
+    # Gizlilik: hiçbir yüz dedektörü yoksa çalışmayı reddederiz; yüzü sansürsüz bırakan bir yol yok.
+    return SystemExit(f"Yüz tespiti kullanılamıyor, ham görüntü gösterilmez: {neden}")
 
 
 def _haar_calistir(cascade: cv2.CascadeClassifier, gri: np.ndarray) -> list[Kutu]:
@@ -141,20 +153,32 @@ def _haar_calistir(cascade: cv2.CascadeClassifier, gri: np.ndarray) -> list[Kutu
 
 
 class _YuzBulucu:
-    """MediaPipe (yoksa Haar ön) + Haar profil (iki yön). İlk kullanımda bir kez kurulur."""
+    """MediaPipe (yoksa Haar ön) + Haar profil (iki yön). İlk kullanımda bir kez kurulur.
+
+    Haar yüklenemezse (ör. OpenCV 5, #8) MediaPipe ile devam edilir, profil katmanı atlanır.
+    Ne MediaPipe ne Haar ön yüklenebiliyorsa SystemExit: yüz katmanı olmadan çalışılmaz.
+    """
 
     def __init__(self) -> None:
         self._mp_detector = None
         self._haar_on = None
-        self._haar_profil = _cascade_yukle("haarcascade_profileface.xml")
+        self._haar_profil = None
+        try:
+            self._haar_profil = _cascade_yukle("haarcascade_profileface.xml")
+            profil = " + Haar profil"
+        except RuntimeError as hata:
+            profil = f" (Haar profil yok: {hata})"
         try:
             self._mediapipe_kur()
             self.yontem = "mediapipe"
-            print(f"[kamera] Yüz tespiti: MediaPipe Tasks FaceDetector ({MODEL_YOLU.name}) + Haar profil")
-        except Exception as hata:  # model yok, paket yok ya da yüklenemedi
-            self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+            print(f"[kamera] Yüz tespiti: MediaPipe Tasks FaceDetector ({MODEL_YOLU.name}){profil}")
+        except Exception as mp_hata:  # model yok, paket yok ya da yüklenemedi
+            try:
+                self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+            except RuntimeError as haar_hata:
+                raise _yuz_tespiti_yok(f"MediaPipe: {mp_hata}; Haar: {haar_hata}") from haar_hata
             self.yontem = "haar"
-            print(f"[kamera] Yüz tespiti: OpenCV Haar ön + profil (MediaPipe kullanılamadı: {hata})")
+            print(f"[kamera] Yüz tespiti: OpenCV Haar ön{profil} (MediaPipe kullanılamadı: {mp_hata})")
 
     def _mediapipe_kur(self) -> None:
         if not MODEL_YOLU.exists():
@@ -176,13 +200,16 @@ class _YuzBulucu:
                 adaylar += [(k, "mediapipe") for k in self._mediapipe_bul(kare)]
             except Exception as hata:  # çalışırken bozulursa demo durmasın
                 print(f"[kamera] MediaPipe hata verdi, Haar ön'e geçiliyor: {hata}")
-                self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+                try:
+                    self._haar_on = _cascade_yukle("haarcascade_frontalface_default.xml")
+                except RuntimeError as haar_hata:
+                    raise _yuz_tespiti_yok(f"MediaPipe: {hata}; Haar: {haar_hata}") from haar_hata
                 self.yontem = "haar"
 
         gri = cv2.equalizeHist(cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY))
         if self.yontem == "haar":
             adaylar += [(k, "haar") for k in _haar_calistir(self._haar_on, gri)]
-        profiller = self._profil_bul(gri)
+        profiller = self._profil_bul(gri) if self._haar_profil is not None else []
         if self.yontem == "mediapipe":
             # MediaPipe kutusu yüze sıkı oturur; onunla örtüşen profil kutusu aynı yüzdür. Birleşime girerse
             # sansürü gereksiz büyütür, o yüzden atılır. Örtüşmeyen profil (MediaPipe'ın kaçırdığı yüz) kalır.

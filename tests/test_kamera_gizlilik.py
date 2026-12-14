@@ -185,6 +185,8 @@ def test_mediapipe_modunda_profil_de_calisir(monkeypatch):
 def test_profil_cascade_dosyasi_var():
     import cv2
 
+    if not hasattr(cv2, "CascadeClassifier"):
+        pytest.skip(f"OpenCV {cv2.__version__} Haar cascade içermiyor (#8); modül MediaPipe ile çalışır")
     assert not cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_profileface.xml").empty()
 
 
@@ -354,3 +356,67 @@ def test_mediapipe_ile_ortusen_profil_kutusu_sansuru_buyutmez(monkeypatch):
     monkeypatch.setattr(b, "_profil_bul", lambda gri: [(90, 80, 130, 130), (450, 100, 60, 60)])
     sonuc = b.bul(np.zeros((360, 640, 3), np.uint8))
     assert sonuc == [((100, 100, 80, 80), "mediapipe"), ((450, 100, 60, 60), "profil")]
+
+
+# --- #8: Haar yüklenemezse (OpenCV 5) çökme yok; hiç yüz dedektörü yoksa çalışma da yok ------
+
+
+def _haar_kaldir(monkeypatch):
+    """OpenCV 5 taklidi: cv2.CascadeClassifier ana modülde yok."""
+    monkeypatch.delattr(g.cv2, "CascadeClassifier")
+
+
+def _mediapipe_kurulsun(monkeypatch, basarili: bool):
+    def kur(self):
+        if not basarili:
+            raise FileNotFoundError("model yok")
+
+    monkeypatch.setattr(g._YuzBulucu, "_mediapipe_kur", kur)
+
+
+def test_haar_yoksa_mediapipe_ile_devam_eder(monkeypatch, capsys):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    b = g._YuzBulucu()
+    assert b.yontem == "mediapipe" and b._haar_profil is None
+    assert "Haar profil yok" in capsys.readouterr().out, "hangi katmanın eksik olduğu konsola yazılmalı"
+    monkeypatch.setattr(b, "_mediapipe_bul", lambda kare: [(100, 100, 80, 80)], raising=False)
+    assert b.bul(np.zeros((360, 640, 3), np.uint8)) == [((100, 100, 80, 80), "mediapipe")]
+
+
+def test_haar_yokken_bulaniklastir_mediapipe_ile_calisir(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    monkeypatch.setattr(g._YuzBulucu, "_mediapipe_bul", lambda self, kare: [(300, 100, 100, 100)], raising=False)
+    orj = _sahte_kare()
+    kare, kutular = g.yuzleri_bulaniklastir(orj.copy())
+    assert [k.kaynak for k in kutular] == ["mediapipe"]
+    assert _degisen_maske(orj, kare)[100:200, 300:400].all()
+
+
+def test_haar_ve_mediapipe_yoksa_calismayi_reddeder(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, False)
+    with pytest.raises(SystemExit, match="ham görüntü gösterilmez"):
+        g.bulaniklastir(_sahte_kare())
+
+
+def test_mediapipe_calisirken_bozulur_ve_haar_yoksa_durur(monkeypatch):
+    _haar_kaldir(monkeypatch)
+    _mediapipe_kurulsun(monkeypatch, True)
+    b = g._YuzBulucu()
+
+    def bozuk(kare):
+        raise RuntimeError("çıkarım hatası")
+
+    monkeypatch.setattr(b, "_mediapipe_bul", bozuk, raising=False)
+    with pytest.raises(SystemExit, match="ham görüntü gösterilmez"):
+        b.bul(np.zeros((360, 640, 3), np.uint8))
+
+
+def test_mediapipe_yoksa_haar_on_ve_profil_kullanilir(monkeypatch):
+    if not hasattr(g.cv2, "CascadeClassifier"):
+        pytest.skip("bu OpenCV'de Haar yok")
+    _mediapipe_kurulsun(monkeypatch, False)
+    b = g._YuzBulucu()
+    assert b.yontem == "haar" and b._haar_on is not None and b._haar_profil is not None
