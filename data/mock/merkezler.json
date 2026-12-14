@@ -3,7 +3,7 @@
     "uretici": "rol3",
     "zaman": "2026-12-14T03:05:00",
     "sentetik": true,
-    "not": "Sahte örnek; konumlar OpenStreetMap'teki gerçek okul, cami ve spor salonu binaları, ad ve kapasiteler uydurmadır."
+    "not": "Sahte örnek; konumlar OpenStreetMap'teki gerçek okul, cami ve spor salonu binaları, ad ve kapasiteler uydurmadır. Elektrik, jeneratör ve erişim alanları config.py'deki kesinti senaryosundan (#27)."
   },
   "merkezler": [
     {
@@ -12,7 +12,10 @@
       "tur": "okul",
       "lat": 39.74438,
       "lon": 39.50511,
-      "kapasite": 300
+      "kapasite": 300,
+      "elektrik_var": false,
+      "jenerator_gerekli": true,
+      "erisim_var": true
     },
     {
       "merkez_id": "M02",
@@ -20,7 +23,10 @@
       "tur": "cami",
       "lat": 39.74558,
       "lon": 39.49491,
-      "kapasite": 150
+      "kapasite": 150,
+      "elektrik_var": true,
+      "jenerator_gerekli": false,
+      "erisim_var": true
     },
     {
       "merkez_id": "M03",
@@ -28,7 +34,10 @@
       "tur": "spor_salonu",
       "lat": 39.74298,
       "lon": 39.50541,
-      "kapasite": 500
+      "kapasite": 500,
+      "elektrik_var": true,
+      "jenerator_gerekli": false,
+      "erisim_var": false
     },
     {
       "merkez_id": "M04",
@@ -36,7 +45,10 @@
       "tur": "okul",
       "lat": 39.76165,
       "lon": 39.4826,
-      "kapasite": 300
+      "kapasite": 300,
+      "elektrik_var": true,
+      "jenerator_gerekli": false,
+      "erisim_var": true
     }
   ]
 }

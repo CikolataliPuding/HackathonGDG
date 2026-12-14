@@ -15,6 +15,10 @@ TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağ�
 # Merkez doluluk eşiği: bunu geçen merkeze yeni gelen yönlendirilmez (atama + arayüz)
 MERKEZ_DOLULUK_ESIGI = 0.90
 
+# Demoda webcam'in temsil ettiği ısınma merkezinin kimliği (issue #9). Kamera (Rol 1) bu kimliği sayar;
+# toplanma (Rol 3) seçilen binaya (modules/toplanma/sabitler.KAMERA_MERKEZI_ADI) her zaman bu kimliği verir.
+KAMERA_MERKEZ_ID = "M01"
+
 # Arayüz yenileme aralığı (saniye)
 ARAYUZ_YENILEME_SN = 5
 
@@ -24,3 +28,12 @@ HARITA_SINIRI = (39.738, 39.476, 39.762, 39.508)
 # Sayaç verisinin yaşı (#26): son okuma deprem anından bu kadar dakikadan eskiyse "eski".
 # Bu verinin yaşıdır, hayatta kalma süresi DEĞİLDİR (5.2.1 mahalle risk kademesi içindir).
 VERI_ESKI_ESIK_DK = 60
+
+# Bağımlılık grafı senaryosu (issue #27, modules/toplanma/bagimlilik.py).
+# GERÇEK KESİNTİ VERİSİ DEĞİL: demo için senaryo varsayımı; çıktıda ve sunumda "senaryo" diye anılır.
+# Gaz: sismik vanaların sarsıntının en şiddetli olduğu (zemin duyarlılığı yüksek) mahallelerde kapandığı varsayılır.
+GAZ_KESIK_MAHALLELER = list(YUKSEK_DUYARLI_MAHALLELER)
+ELEKTRIK_KESIK_MAHALLELER = ["Kızılay", "Atatürk"]
+ERISIMI_KAPALI_MERKEZLER = ["M03"]          # merkeze giden yol enkaz ya da kar nedeniyle kapalı
+ELEKTRIGE_BAGIMLI_ISITMA = ["okul", "cami", "spor_salonu"]   # kalorifer pompası/kombisi elektrikle çalışır
+GAZ_KESIK_RISK_EK = 0.10                    # gaz yoksa mahalle risk puanına eklenir (ısınma yok etkisi)

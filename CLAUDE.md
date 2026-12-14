@@ -195,6 +195,16 @@ Afet ilanı **yoksa** `binalar` ve `verisiz_binalar` listeleri boş olmalıdır 
 
 `tur`: `"okul" | "cami" | "spor_salonu" | "diger"`.
 
+Bağımlılık grafı alanları (#27, Rol 3 `bagimlilik.py` yazar; eski dosyalarda yok, okuyan kod yokluğunu `true`/`false` varsayılanıyla okur):
+
+| Alan | Tür | Anlamı |
+|---|---|---|
+| `elektrik_var` | bool | Senaryoda merkezin bulunduğu mahallenin elektriği var mı |
+| `jenerator_gerekli` | bool | Elektrik yok ve merkezin ısıtması elektriğe bağımlı (`config.ELEKTRIGE_BAGIMLI_ISITMA`) |
+| `erisim_var` | bool | Merkeze giden yol açık mı; `false` ise atama oraya kimseyi göndermez |
+
+`mahalleler.json` ayrıca `gaz_var` (bool) taşır; `false` ise risk puanına `config.GAZ_KESIK_RISK_EK` eklenir. Kesintiler gerçek veri değil, `config.py`'deki senaryo varsayımıdır (`GAZ_KESIK_MAHALLELER`, `ELEKTRIK_KESIK_MAHALLELER`, `ERISIMI_KAPALI_MERKEZLER`); çıktıda `meta.senaryo_kesintileri` ile işaretlenir ve sunumda "senaryo" diye anılır.
+
 ### 4.5 `merkez_doluluk.json` (Rol 1 yazar)
 
 ```json

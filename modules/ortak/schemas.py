@@ -117,6 +117,7 @@ class Mahalle(_Taban):
     yasli_orani: float = Field(ge=0, le=1)
     ruzgar_sogugu_c: float
     risk_kademesi: RiskKademesi
+    gaz_var: bool | None = None  # bağımlılık grafı (#27); yokluğu "var" sayılır
 
     @model_validator(mode="after")
     def _sure_yok(self):
@@ -140,6 +141,10 @@ class Merkez(_Taban):
     lat: float
     lon: float
     kapasite: int = Field(ge=0)
+    # Bağımlılık grafı (#27): senaryo kesintileri. Eski dosyalarda yok; yokluğu "var/gerekmiyor" sayılır.
+    elektrik_var: bool | None = None
+    jenerator_gerekli: bool | None = None
+    erisim_var: bool | None = None
 
 
 class MerkezlerDosyasi(_Taban):

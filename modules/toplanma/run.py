@@ -19,7 +19,7 @@ import argparse
 import config
 from modules.ortak.io import meta, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
-from modules.toplanma import osm, risk, sabitler, zemin
+from modules.toplanma import bagimlilik, osm, risk, sabitler, zemin
 from modules.toplanma.atama import ata
 from modules.toplanma.atama_optimal import ata_optimal
 from modules.toplanma.merkezler import merkezleri_hazirla
@@ -94,18 +94,21 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     nufuslar, verisizler, nufus_kaynagi = bina_ozeti()
     ruzgar_sogugu = round(risk.ruzgar_sogugu_c(config.HAVA_SICAKLIK_C, config.HAVA_RUZGAR_KMH), 1)
     yasli_dahil = risk.yasli_bileseni_dahil()
+    gaz_kesik = {zemin.normalize_ad(a) for a in config.GAZ_KESIK_MAHALLELER}
 
     mahalleler = []
     for k in konumlar:
         z = zemin.zemin_bilgisi(k["mahalle"])
         yasli = risk.yasli_orani(k["mahalle"])
+        gaz_var = zemin.normalize_ad(k["mahalle"]) not in gaz_kesik  # bağımlılık grafı senaryosu (#27)
         puan = risk.risk_puani(ruzgar_sogugu, yasli, z["hasar_olasiligi"], config.TABAN_HASAR_OLASILIGI,
-                               yasli_dahil=yasli_dahil)
+                               yasli_dahil=yasli_dahil, gaz_var=gaz_var)
         anahtar = zemin.normalize_ad(k["mahalle"])
         nufus, nufus_k = mahalle_nufusu(nufuslar.get(anahtar))
         mahalleler.append({
             "mahalle": k["mahalle"], **z,
             "yasli_orani": yasli, "yasli_orani_puanda": yasli_dahil, "ruzgar_sogugu_c": ruzgar_sogugu,
+            "gaz_var": gaz_var,
             "risk_kademesi": risk.kademe(puan), "risk_puani": round(puan, 3),
             "nufus_tahmini": nufus,
             "nufus_kaynagi": nufus_k,
@@ -121,10 +124,15 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
     doluluk_veri, doluluk_kaynagi = oku_json("merkez_doluluk.json")
     doluluk = {d["merkez_id"]: d["iceride"] for d in doluluk_veri.get("merkezler", [])}
 
-    # 3) Atama: optimal (PuLP) dene, olmazsa açgözlü
-    sonuc = ata_optimal(mahalleler, merkezler, doluluk) if sabitler.ATAMA_YONTEMI == "optimal" else None
+    # 3) Bağımlılık grafı (#27): gaz/elektrik/yol kesintilerini yay; erişimi kapalı merkeze kimse gitmez
+    kesinti_uyarilari = bagimlilik.kesintileri_uygula(mahalleler, merkezler)
+    erisilebilir = [m for m in merkezler if m["erisim_var"]]
+
+    # 4) Atama: optimal (PuLP) dene, olmazsa açgözlü
+    sonuc = ata_optimal(mahalleler, erisilebilir, doluluk) if sabitler.ATAMA_YONTEMI == "optimal" else None
     atama_yontemi = "optimal" if sonuc is not None else "acgozlu"
-    atamalar, uyarilar = sonuc if sonuc is not None else ata(mahalleler, merkezler, doluluk)
+    atamalar, uyarilar = sonuc if sonuc is not None else ata(mahalleler, erisilebilir, doluluk)
+    uyarilar = kesinti_uyarilari + uyarilar
     # "Veri yoksa gri": verisiz binası olan mahalleler en üstte, ayrıca belirtilir.
     veri_yok_uyarilari = [
         f"{m['mahalle']}: {m['verisiz_bina_sayisi']} binada veri yok "
@@ -138,6 +146,7 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
         "mock" in (mahalle_kaynagi, merkez_kaynagi)
         or nufus_kaynagi == "varsayilan"
         or not sabitler.YASLI_ORANI
+        or bool(bagimlilik.senaryo_kesintileri())
     )
     kaynaklar = {
         "mahalle_konum": mahalle_kaynagi, "merkezler": merkez_kaynagi,
@@ -147,6 +156,11 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
         "sentetik": sentetik, "kaynaklar": kaynaklar,
         "yasli_bileseni": "puanda" if yasli_dahil else
         "puana katılmadı: mahalle yaş verisi yok (yasli_orani = TÜİK 2025 Türkiye geneli %11,1)",
+        "senaryo_kesintileri": {
+            "not": "Gerçek kesinti verisi değil, senaryo varsayımı (config.py)",
+            "gaz_kesik": config.GAZ_KESIK_MAHALLELER, "elektrik_kesik": config.ELEKTRIK_KESIK_MAHALLELER,
+            "erisimi_kapali_merkezler": config.ERISIMI_KAPALI_MERKEZLER,
+        },
     }
 
     ciktilar = {

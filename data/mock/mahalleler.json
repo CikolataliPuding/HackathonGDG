@@ -15,7 +15,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Kritik",
       "lat": 39.74479,
-      "lon": 39.48554
+      "lon": 39.48554,
+      "gaz_var": false
     },
     {
       "mahalle": "Atatürk",
@@ -26,7 +27,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Kritik",
       "lat": 39.74815,
-      "lon": 39.49695
+      "lon": 39.49695,
+      "gaz_var": false
     },
     {
       "mahalle": "İnönü",
@@ -37,7 +39,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Yüksek",
       "lat": 39.74953,
-      "lon": 39.48638
+      "lon": 39.48638,
+      "gaz_var": false
     },
     {
       "mahalle": "Karaağaç",
@@ -48,7 +51,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Yüksek",
       "lat": 39.74436,
-      "lon": 39.4948
+      "lon": 39.4948,
+      "gaz_var": false
     },
     {
       "mahalle": "Yenimahalle",
@@ -59,7 +63,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Yüksek",
       "lat": 39.75782,
-      "lon": 39.49064
+      "lon": 39.49064,
+      "gaz_var": false
     },
     {
       "mahalle": "Cumhuriyet",
@@ -70,7 +75,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Orta",
       "lat": 39.75444,
-      "lon": 39.49586
+      "lon": 39.49586,
+      "gaz_var": true
     },
     {
       "mahalle": "Hocabey",
@@ -81,7 +87,8 @@
       "ruzgar_sogugu_c": -24,
       "risk_kademesi": "Orta",
       "lat": 39.74136,
-      "lon": 39.48458
+      "lon": 39.48458,
+      "gaz_var": true
     }
   ]
 }

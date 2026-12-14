@@ -4,6 +4,8 @@ Buradaki her sayı kaba bir varsayımdır; sunumda "varsayım" diye anılmalı.
 Rol 4 isterse bunları config.py'ye taşıyabilir.
 """
 
+import config
+
 # --- OSM arama alanı -----------------------------------------------------------
 ARAMA_YARICAPI_M = 4000          # Erzincan merkezinden bu yarıçapta mahalle ve merkez aranır
 EN_FAZLA_MERKEZ = 25             # Harita okunur kalsın diye merkeze en yakın N merkez tutulur
@@ -13,8 +15,10 @@ EN_FAZLA_MERKEZ = 25             # Harita okunur kalsın diye merkeze en yakın 
 # göre verildiği için M01 başka binaya denk gelebiliyordu. Buraya demoda kameranın temsil edeceği
 # binanın OSM adı (ya da adının bir parçası) yazılırsa o bina HER ZAMAN bu kimliği alır, diğerleri
 # M02'den başlar. None ise eski davranış: merkeze en yakın bina M01.
-KAMERA_MERKEZ_ID = "M01"
-KAMERA_MERKEZI_ADI = None          # örn. "Atatürk İlkokulu" — ekip karar verince doldurulacak
+KAMERA_MERKEZ_ID = config.KAMERA_MERKEZ_ID
+# Ekip kararı (14 Aralık): Yenimahalle'deki (Kritik) Mehmet A.E.-27 Mayıs İlkokulu, kapasite 300.
+# Adın bir parçası yeter; büyük/küçük harf ve ü/u farkı önemsiz.
+KAMERA_MERKEZI_ADI = "27 Mayıs İlkokulu"
 
 # --- Isınma merkezi kapasitesi -------------------------------------------------
 # Bina taban alanı biliniyorsa: kapasite = alan / KISI_BASINA_M2. Acil barınmada kişi başına
