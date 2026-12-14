@@ -177,7 +177,7 @@ for y in ham_yollar:
 
 binalar = []
 adresli = yakin = 0
-for i, b in enumerate(ham_binalar):
+for b in ham_binalar:
     halka = list(b["g"])
     if len(halka) > 1 and halka[0] == halka[-1]:
         halka.pop()
@@ -188,7 +188,8 @@ for i, b in enumerate(ham_binalar):
     if a < 0:
         halka.reverse()
     lon, lat = cx / MX + LON0, cy / MY + LAT0
-    mahalle = min(range(len(yerler)), key=lambda k: (yerler[k]["x"] - cx) ** 2 + (yerler[k]["y"] - cy) ** 2) if yerler else None
+    mahalle = (min(range(len(yerler)), key=lambda k: (yerler[k]["x"] - cx) ** 2 + (yerler[k]["y"] - cy) ** 2)
+               if yerler else None)
     adres, adres_kaynak = None, None
     if b.get("sokak"):
         adres, adres_kaynak = b["sokak"] + (f" No: {b['no']}" if b.get("no") else ""), "osm"
@@ -254,4 +255,5 @@ if adet != 1:
     raise SystemExit("Sayfada 'const VERI = ...;' satırı bulunamadı")
 sayfa_yolu.write_text(cikti, encoding="utf-8")
 print(f"{len(cikti) // 1024} KB, {len(binalar)} bina ({adresli} OSM adresli, {yakin} en yakın adlı yol), "
-      f"{len(yollar)} yol ({sum('ad' in y['properties'] for y in yollar)} adlı), {len(yerler)} mahalle · kaynak: {kaynak}")
+      f"{len(yollar)} yol ({sum('ad' in y['properties'] for y in yollar)} adlı), {len(yerler)} mahalle "
+      f"· kaynak: {kaynak}")

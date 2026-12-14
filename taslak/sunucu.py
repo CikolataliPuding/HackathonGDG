@@ -1,7 +1,8 @@
 """Deprem simülasyonu taslağını canlı Kandilli verisiyle açar.
 
 Çalıştırma: py taslak/sunucu.py                 -> http://127.0.0.1:8765/ayaz_deprem_simulasyonu.html
-            py taslak/sunucu.py --elle 6.4      -> Kandilli yerine elle girilmiş olay döner (otomatik akışı denemek için)
+            py taslak/sunucu.py --elle 6.4      -> Kandilli yerine elle girilmiş olay döner
+                                                   (otomatik akışı denemek için)
 
 - Sadece taslak/ klasörünü sunar ve sadece 127.0.0.1'e bağlanır. data/ (kilitli alan dahil) sunulmaz.
 - /api/deprem: Kandilli'den son olayları çeker (modules.toplanma.kandilli), demo bölgesini etkileyen en büyük
@@ -81,7 +82,8 @@ def main():
     a = p.parse_args()
     ELLE = a.elle
     sunucu = ThreadingHTTPServer(("127.0.0.1", a.port), partial(Isleyici, directory=str(KOK / "taslak")))
-    print(f"AYAZ taslak: http://127.0.0.1:{a.port}/ayaz_deprem_simulasyonu.html"
+    # Yerel adres: sunucu sadece 127.0.0.1'e bağlanır, dışarıdan erişilmez; TLS gerekmez.
+    print(f"AYAZ taslak: http://127.0.0.1:{a.port}/ayaz_deprem_simulasyonu.html"  # NOSONAR python:S5332
           + (f"  (elle olay M{ELLE})" if ELLE else "  (Kandilli izleniyor)"))
     try:
         sunucu.serve_forever()
