@@ -193,7 +193,8 @@ def _kutulari_ciz(kare, sayac) -> None:
     for k in getattr(sayac, "son_kutular", []):
         renk = (0, 255, 0) if k.sayiliyor else (160, 160, 160)
         cv2.rectangle(kare, (k.x1, k.y1), (k.x2, k.y2), renk, 2)
-        etiket = f"#{k.kimlik if k.kimlik is not None else '-'}" + (f" ({k.neden})" if k.neden else "")
+        # Güven de yazılır: gri kutunun neden gri olduğu (ör. "dusuk conf") sahada görülebilsin
+        etiket = f"#{k.kimlik if k.kimlik is not None else '-'} {k.guven:.2f}" + (f" ({k.neden})" if k.neden else "")
         cv2.putText(kare, etiket, (k.x1 + 2, max(78, k.y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, renk, 2)
 
 
