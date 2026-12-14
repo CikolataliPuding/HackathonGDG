@@ -104,4 +104,5 @@ yaz_json("binalar.json", veri)
 - Kendi dalınızda küçük ve sık commit: `[rol2] taban yük hesabı eklendi`
 - `main`'e ben birleştiriyorum. 18:00'den sonra sadece çalıştığı doğrulanmış değişiklik, 19:30'dan sonra sadece hata düzeltme.
 - `data/raw/`, `data/shared/`, video ve görüntü dosyaları repoya girmez.
+- Her PR'da CI çalışıyor: lint (`ruff`), sözleşme testleri (`pytest`), gizlilik kontrolü (`python scripts/gizlilik_kontrol.py`) ve sızmış anahtar taraması. Kırmızıysa birleştirmiyorum; push etmeden önce ilk üçünü kendinizde çalıştırın.
 - Paket kurulamıyorsa bir saatten fazla uğraşmayın, bana yazın, mock'la devam edin.

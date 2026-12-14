@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Sözleşme testleri ve lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # Ağır paketler (mediapipe, ultralytics, osmnx) bilerek kurulmuyor;
+      # testler sadece şemaları ve mock dosyaları kontrol ediyor.
+      - run: pip install pydantic pytest ruff
+      - name: Lint
+        run: ruff check .
+      - name: Sözleşme testleri
+        run: pytest -q
+
+  gizlilik:
+    name: Gizlilik kontrolü
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python scripts/gizlilik_kontrol.py
+
+  gitleaks:
+    name: Sızmış anahtar taraması
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

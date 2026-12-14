@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from modules.ortak.io import DOSYALAR, MOCK_DIR, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
@@ -25,7 +26,7 @@ def test_afet_yokken_bina_reddedilir():
     with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
         veri = json.load(f)
     veri["meta"]["afet_ilani"] = False
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         dogrula("binalar.json", veri)
 
 
@@ -33,7 +34,7 @@ def test_daire_alani_reddedilir():
     with open(MOCK_DIR / "binalar.json", encoding="utf-8") as f:
         veri = json.load(f)
     veri["binalar"][0]["daireler"] = [{"no": 1, "dolu": True}]
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         dogrula("binalar.json", veri)
 
 

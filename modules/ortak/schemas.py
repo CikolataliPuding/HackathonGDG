@@ -6,7 +6,7 @@ committe güncellenir.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -18,7 +18,7 @@ class _Taban(BaseModel):
 class Meta(_Taban):
     uretici: str
     zaman: str
-    sentetik: Optional[bool] = None
+    sentetik: bool | None = None
 
 
 # 4.1 binalar.json (Rol 2)
@@ -65,7 +65,7 @@ class DenetimKaydi(_Taban):
     zaman: str
     kim: str
     islem: str
-    bina_id: Optional[str] = None
+    bina_id: str | None = None
     gerekce: str
 
 
