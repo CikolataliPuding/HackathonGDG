@@ -17,3 +17,6 @@ MERKEZ_DOLULUK_ESIGI = 0.90
 
 # Arayüz yenileme aralığı (saniye)
 ARAYUZ_YENILEME_SN = 5
+
+# Harita altlığı (modules/ortak/harita_verisi.py): demo bölgesi, (güney, batı, kuzey, doğu)
+HARITA_SINIRI = (39.738, 39.476, 39.762, 39.508)

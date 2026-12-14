@@ -1,12 +1,87 @@
 {
-  "meta": {"uretici": "rol3", "zaman": "2026-12-14T03:05:00", "sentetik": true, "not": "Sahte örnek; mahalle adları dışındaki değerler uydurmadır."},
+  "meta": {
+    "uretici": "rol3",
+    "zaman": "2026-12-14T03:05:00",
+    "sentetik": true,
+    "not": "Sahte örnek; mahalle adları ve konumları OpenStreetMap'ten, diğer değerler uydurmadır."
+  },
   "mahalleler": [
-    {"mahalle": "Kızılay", "zemin_duyarliligi": "yuksek", "zemin_agirligi": 1.0, "hasar_olasiligi": 0.35, "yasli_orani": 0.14, "ruzgar_sogugu_c": -24, "risk_kademesi": "Kritik", "lat": 39.7480, "lon": 39.4960},
-    {"mahalle": "Atatürk", "zemin_duyarliligi": "yuksek", "zemin_agirligi": 1.0, "hasar_olasiligi": 0.35, "yasli_orani": 0.12, "ruzgar_sogugu_c": -24, "risk_kademesi": "Kritik", "lat": 39.7530, "lon": 39.4880},
-    {"mahalle": "İnönü", "zemin_duyarliligi": "yuksek", "zemin_agirligi": 1.0, "hasar_olasiligi": 0.35, "yasli_orani": 0.09, "ruzgar_sogugu_c": -24, "risk_kademesi": "Yüksek", "lat": 39.7440, "lon": 39.4840},
-    {"mahalle": "Karaağaç", "zemin_duyarliligi": "yuksek", "zemin_agirligi": 1.0, "hasar_olasiligi": 0.35, "yasli_orani": 0.11, "ruzgar_sogugu_c": -24, "risk_kademesi": "Yüksek", "lat": 39.7410, "lon": 39.5010},
-    {"mahalle": "Yenimahalle", "zemin_duyarliligi": "yuksek", "zemin_agirligi": 1.0, "hasar_olasiligi": 0.35, "yasli_orani": 0.08, "ruzgar_sogugu_c": -24, "risk_kademesi": "Yüksek", "lat": 39.7570, "lon": 39.5040},
-    {"mahalle": "Örnek Mahalle A", "zemin_duyarliligi": "orta", "zemin_agirligi": 0.6, "hasar_olasiligi": 0.21, "yasli_orani": 0.10, "ruzgar_sogugu_c": -24, "risk_kademesi": "Orta", "lat": 39.7610, "lon": 39.4800},
-    {"mahalle": "Örnek Mahalle B", "zemin_duyarliligi": "orta", "zemin_agirligi": 0.6, "hasar_olasiligi": 0.21, "yasli_orani": 0.07, "ruzgar_sogugu_c": -24, "risk_kademesi": "Orta", "lat": 39.7370, "lon": 39.4920}
+    {
+      "mahalle": "Kızılay",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.14,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Kritik",
+      "lat": 39.74479,
+      "lon": 39.48554
+    },
+    {
+      "mahalle": "Atatürk",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.12,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Kritik",
+      "lat": 39.74815,
+      "lon": 39.49695
+    },
+    {
+      "mahalle": "İnönü",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.09,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Yüksek",
+      "lat": 39.74953,
+      "lon": 39.48638
+    },
+    {
+      "mahalle": "Karaağaç",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.11,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Yüksek",
+      "lat": 39.74436,
+      "lon": 39.4948
+    },
+    {
+      "mahalle": "Yenimahalle",
+      "zemin_duyarliligi": "yuksek",
+      "zemin_agirligi": 1.0,
+      "hasar_olasiligi": 0.35,
+      "yasli_orani": 0.08,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Yüksek",
+      "lat": 39.75782,
+      "lon": 39.49064
+    },
+    {
+      "mahalle": "Cumhuriyet",
+      "zemin_duyarliligi": "orta",
+      "zemin_agirligi": 0.6,
+      "hasar_olasiligi": 0.21,
+      "yasli_orani": 0.1,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Orta",
+      "lat": 39.75444,
+      "lon": 39.49586
+    },
+    {
+      "mahalle": "Hocabey",
+      "zemin_duyarliligi": "orta",
+      "zemin_agirligi": 0.6,
+      "hasar_olasiligi": 0.21,
+      "yasli_orani": 0.07,
+      "ruzgar_sogugu_c": -24,
+      "risk_kademesi": "Orta",
+      "lat": 39.74136,
+      "lon": 39.48458
+    }
   ]
 }

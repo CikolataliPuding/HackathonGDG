@@ -17,6 +17,7 @@ import streamlit as st
 from streamlit_folium import st_folium
 
 import config
+from modules.ortak.harita import altlik_ekle
 from modules.ortak.io import DOSYALAR, oku_json
 
 RISK_RENK = {"Kritik": "#b91c1c", "Yüksek": "#ea580c", "Orta": "#ca8a04"}
@@ -119,7 +120,9 @@ with harita_kol:
         ["Mahalle riski", "Binalar", "Merkezler", "Atamalar"],
         default=["Mahalle riski", "Merkezler", "Atamalar"] + (["Binalar"] if (binalar or verisiz_binalar) else []),
     )
-    harita = folium.Map(location=[config.MERKEZ_LAT, config.MERKEZ_LON], zoom_start=14, tiles="OpenStreetMap")
+    # Altlık internetten değil, data/mock/harita.geojson'dan çizilir (salonda internet olmayabilir).
+    harita = folium.Map(location=[config.MERKEZ_LAT, config.MERKEZ_LON], zoom_start=15, tiles=None)
+    altlik_ekle(harita)
     mahalle_konum = {m["mahalle"]: (m["lat"], m["lon"]) for m in mahalleler if "lat" in m}
     merkez_konum = {m["merkez_id"]: (m["lat"], m["lon"]) for m in merkezler}
 
