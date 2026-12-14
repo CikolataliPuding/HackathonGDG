@@ -11,7 +11,39 @@ const RENK = {
 const KADEME_RENK = { "Kritik": RENK.kritik, "Yüksek": RENK.yuksek, "Orta": RENK.orta };
 const durum = { ozet: null, binalar: { acik: false, binalar: [], verisiz_binalar: [] }, bolum: "giris", ayakIzleri: [], merkez: [39.4895, 39.7478] };
 const geriCagri = {};
-let harita;
+let harita, ucus, popup, bilgi, kilitSaat;
+const azalt = matchMedia("(prefers-reduced-motion: reduce)");
+const kok = new URL(".", document.currentScript.src);
+const css = document.createElement("link");
+css.rel = "stylesheet";
+css.href = new URL("gorsel.css", kok);
+document.head.append(css);
+const motor = document.createElement("script");
+motor.src = new URL("vendor/gsap.min.js", kok);
+document.head.append(motor);
+
+function ucur(center, zoom, pitch, bearing, duration = 2600) {
+  ucus?.kill();
+  harita.stop();
+  const w = harita.getContainer().clientWidth;
+  const padding = {left: w > 900 ? Math.min(720, Math.round(w * .46)) : 0};
+  const hedef = {center, zoom, pitch, bearing, padding};
+  if (azalt.matches) return harita.jumpTo(hedef);
+  // Kamera uçuşu MapLibre flyTo ile (tarayıcıda doğrulandı); GSAP sürümü hedef yakınlaştırmaya
+  // ulaşmıyordu. GSAP diğer efektler için yüklü kalır. Geri almak için AYAZ_GSAP_KAMERA = true.
+  if (!window.gsap || !window.AYAZ_GSAP_KAMERA) return harita.flyTo({...hedef, duration, curve: 1.35});
+  const bas = harita.getCenter();
+  const poz = {x: bas.lng, y: bas.lat, z: harita.getZoom(), p: harita.getPitch(),
+    b: harita.getBearing(), l: harita.getPadding().left, t: 0};
+  const yay = Math.min(.85, Math.hypot(center[0]-poz.x, center[1]-poz.y)*45);
+  ucus = gsap.to(poz, {
+    x:center[0], y:center[1], z:zoom, p:pitch, l:padding.left, t:1,
+    b:poz.b + ((bearing - poz.b + 540) % 360 - 180),
+    duration:duration/1000, ease:"power2.inOut",
+    onUpdate:()=>harita.jumpTo({center:[poz.x,poz.y], pitch:poz.p, bearing:poz.b,
+      padding:{left:poz.l}, zoom:poz.z-yay*Math.sin(Math.PI*poz.t)})
+  });
+}
 
 /* ---------- geometri yardımcıları ---------- */
 const M_ENLEM = 111320;
@@ -21,6 +53,7 @@ function daire(lon, lat, r, n = 48) {
     const a = (i / n) * Math.PI * 2;
     k.push([lon + (r * Math.cos(a)) / (M_ENLEM * Math.cos((lat * Math.PI) / 180)), lat + (r * Math.sin(a)) / M_ENLEM]);
   }
+  k[n] = k[0];
   return { type: "Polygon", coordinates: [k] };
 }
 function alanVeMerkez(halka) {
@@ -42,12 +75,21 @@ function haritaKur(kap) {
 harita = new maplibregl.Map({
   container: kap,
   style: { version: 8, sources: {}, layers: [{ id: "zemin", type: "background", paint: { "background-color": "#07131f" } }] },
-  center: durum.merkez, zoom: 13.4, pitch: 58, bearing: -24, maxPitch: 78, antialias: true, attributionControl: false,
+  center: durum.merkez, zoom: 12.4, pitch: 32, bearing: -24, maxPitch: 78, antialias: true, attributionControl: false,
 });
 harita.scrollZoom.disable();            // sayfa kaydırması anlatımı sürer; yakınlaştırma için +/- ya da çift tık
-harita.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+harita.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+harita.addControl(new maplibregl.ScaleControl({maxWidth:110}), "top-right");
+bilgi = document.createElement("div");
+bilgi.className = "ayaz-not";
+harita.getContainer().append(bilgi);
+for (const e of ["pointerdown","keydown","wheel"]) {
+  harita.getContainer().addEventListener(e, () => { ucus?.kill(); cancelAnimationFrame(yorunge); }, {passive:true});
+}
+azalt.addEventListener("change", () => bolumeGec(durum.bolum));
 }
 
+const etiketler = new Map();
 function altlikKatmanlari(geo) {
   const binalar = [], yollar = [], adlar = [];
   for (const f of geo.features || []) {
@@ -63,13 +105,20 @@ function altlikKatmanlari(geo) {
   harita.addSource("osm-bina", { type: "geojson", data: fc(binalar) });
   harita.addSource("osm-yol", { type: "geojson", data: fc(yollar) });
   harita.addLayer({ id: "yol-golge", type: "line", source: "osm-yol", paint: { "line-color": "#020a12", "line-width": ["case", ["get", "ana"], 9, 5], "line-blur": 6, "line-opacity": 0.6 } });
+  harita.addLayer({id:"bulvar-isik",type:"line",source:"osm-yol",filter:["==",["get","ana"],true],
+    paint:{"line-color":"#3e8ef7","line-width":14,"line-blur":12,"line-opacity":.32}});
   harita.addLayer({ id: "yol", type: "line", source: "osm-yol", layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": ["case", ["get", "ana"], "#3b6a94", RENK.yol], "line-width": ["interpolate", ["linear"], ["zoom"], 13, ["case", ["get", "ana"], 2, 0.8], 17, ["case", ["get", "ana"], 9, 4]] } });
-  harita.addLayer({ id: "osm-bina-3d", type: "fill-extrusion", source: "osm-bina",
+  harita.addLayer({id:"yol-aks",type:"line",source:"osm-yol",minzoom:15,
+    filter:["==",["get","ana"],true],paint:{"line-color":"#a9c7de","line-width":1,"line-dasharray":[5,4]}});
+  harita.addLayer({id:"golge",type:"fill",source:"osm-bina",layout:{visibility:"none"},
+    paint:{"fill-color":"#020912","fill-opacity":.65,"fill-translate":[5,4]}});
+  harita.addLayer({ id: "osm-bina-3d", layout:{visibility:"none"}, type: "fill-extrusion", source: "osm-bina",
     paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["get", "h"], 3, "#152f48", 22, "#24507a"],
       "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.92, "fill-extrusion-vertical-gradient": true } });
   for (const f of adlar) {
     const el = document.createElement("div"); el.className = "etiket-mahalle"; el.textContent = f.properties.ad;
+    etiketler.set(f.properties.ad, el);
     new maplibregl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(harita);
   }
   harita.setLight({ anchor: "viewport", color: "#d6e8ff", intensity: 0.42, position: [1.4, 205, 38] });
@@ -77,54 +126,101 @@ function altlikKatmanlari(geo) {
 
 function veriKatmanlari() {
   const bos = fc([]);
-  for (const id of ["risk", "kesinti", "ayaz-bina", "merkez", "atama", "dalga"]) harita.addSource(id, { type: "geojson", data: bos });
+  for (const id of ["risk", "kesinti", "ayaz-bina", "merkez", "atama", "dalga", "akim"]) harita.addSource(id, { type: "geojson", data: bos });
   harita.addLayer({ id: "risk-dolgu", type: "fill", source: "risk", paint: { "fill-color": ["get", "renk"], "fill-opacity": 0.2 } }, "osm-bina-3d");
   harita.addLayer({ id: "risk-cizgi", type: "line", source: "risk", paint: { "line-color": ["get", "renk"], "line-width": 1.6, "line-opacity": 0.85 } });
   harita.addLayer({ id: "kesinti", type: "line", source: "kesinti", paint: { "line-color": RENK.senaryo, "line-width": 2, "line-dasharray": [2, 2] } });
   harita.addLayer({ id: "dalga", type: "line", source: "dalga", paint: { "line-color": "#ffffff", "line-width": 1.4, "line-opacity": ["get", "op"] } });
   harita.addLayer({ id: "atama", type: "line", source: "atama", layout: { "line-cap": "round" },
     paint: { "line-color": ["get", "renk"], "line-width": 2.4, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] } });
+  harita.addLayer({id:"akim",type:"circle",source:"akim",paint:{"circle-radius":4,
+    "circle-color":"#e8f1f8","circle-stroke-color":"#3e8ef7","circle-stroke-width":2}});
+  harita.addLayer({id:"kabuk",type:"fill-extrusion",source:"ayaz-bina",
+    paint:{"fill-extrusion-color":["get","renk"],"fill-extrusion-base":["get","min"],
+      "fill-extrusion-height":["get","h"],"fill-extrusion-opacity":.42}});
   harita.addLayer({ id: "ayaz-bina", type: "fill-extrusion", source: "ayaz-bina",
-    paint: { "fill-extrusion-color": ["get", "renk"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 0.95, "fill-extrusion-vertical-gradient": true } });
+    paint: { "fill-extrusion-color": ["get", "renk"], "fill-extrusion-height": ["get", "min"], "fill-extrusion-opacity": 0.95, "fill-extrusion-vertical-gradient": true } });
   harita.addLayer({ id: "merkez", type: "fill-extrusion", source: "merkez",
     paint: { "fill-extrusion-color": ["get", "renk"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.9 } });
-  harita.on("click", "ayaz-bina", (e) => geriCagri.binaSec?.(e.features[0].properties.bina_id, e.lngLat));
+  harita.on("click", ["ayaz-bina","kabuk"], (e) => durum.binalar.acik && geriCagri.binaSec?.(e.features[0].properties.bina_id, e.lngLat));
   harita.on("mouseenter", "ayaz-bina", () => (harita.getCanvas().style.cursor = "pointer"));
   harita.on("mouseleave", "ayaz-bina", () => (harita.getCanvas().style.cursor = ""));
 }
 
 /* ---------- bölümler: kamera + katmanlar ---------- */
 const KAMERA = {
-  giris:   { zoom: 13.5, pitch: 60, bearing: -28, gorunur: ["risk-dolgu", "risk-cizgi", "dalga"] },
+  giris:   { zoom: 13.95, pitch: 60, bearing: -28, gorunur: ["risk-dolgu", "risk-cizgi", "dalga"] },
   zemin:   { zoom: 14.3, pitch: 48, bearing: 12, gorunur: ["risk-dolgu", "risk-cizgi", "kesinti"] },
   kilit:   { zoom: 15.1, pitch: 64, bearing: 38, gorunur: ["ayaz-bina"] },
   kim:     { zoom: 16.1, pitch: 66, bearing: -32, gorunur: ["ayaz-bina", "risk-cizgi"], odak: "bina" },
-  isinma:  { zoom: 14.6, pitch: 52, bearing: 6, gorunur: ["merkez", "atama", "risk-cizgi"] },
+  isinma:  { zoom: 13.55, pitch: 52, bearing: 6, gorunur: ["merkez", "atama", "risk-cizgi"] },
   kanit:   { zoom: 13.9, pitch: 36, bearing: -10, gorunur: ["ayaz-bina", "merkez"] },
   denetim: { zoom: 15.2, pitch: 72, bearing: 64, gorunur: ["ayaz-bina"] },
   yol:     { zoom: 13.2, pitch: 20, bearing: 0, gorunur: [] },
 };
 const VERI_KATMANLARI = ["risk-dolgu", "risk-cizgi", "kesinti", "dalga", "atama", "ayaz-bina", "merkez"];
 
-function bolumeGec(ad) {
-  if (!harita.isStyleLoaded() || !KAMERA[ad]) return;
-  durum.bolum = ad;
-  const k = KAMERA[ad];
-  for (const id of VERI_KATMANLARI) if (harita.getLayer(id)) harita.setLayoutProperty(id, "visibility", k.gorunur.includes(id) ? "visible" : "none");
-  let center = durum.merkez;
-  if (k.odak === "bina" && durum.binalar.binalar.length) {
-    const b = durum.binalar.binalar[0];
-    center = [b.lon, b.lat];
+function gorunurluk() {
+  const ad = durum.bolum;
+  const aktif = new Set(KAMERA[ad].gorunur);
+  if (!aktif.has("ayaz-bina")) popup?.remove();
+  if (aktif.has("atama")) aktif.add("akim");
+  if (aktif.has("ayaz-bina") && durum.binalar.acik) {
+    for (const id of ["kabuk","golge","osm-bina-3d"]) aktif.add(id);
+  } else aktif.delete("ayaz-bina");
+  for (const id of [...VERI_KATMANLARI,"kabuk","golge","osm-bina-3d","akim"]) {
+    const v = aktif.has(id) ? "visible" : "none";
+    if (harita.getLayoutProperty(id,"visibility") !== v) harita.setLayoutProperty(id,"visibility",v);
   }
-  harita.flyTo({ center, zoom: k.zoom, pitch: k.pitch, bearing: k.bearing, duration: 2600, curve: 1.35, essential: true });
-  if (ad === "giris") dalgaBaslat();
+  for (const m of merkezIsaretleri) m.getElement().hidden = !aktif.has("merkez");
+  harita.getContainer().dataset.sahne = ad;
+  bilgi.textContent = aktif.has("ayaz-bina") ? "Bina yüksekliği temsili · Dolu / saydam bölüm = alt / üst sınır"
+    : ad === "isinma" ? "Atama yönü · Yol güzergâhı değildir"
+    : ad === "zemin" ? "Zemin duyarlılığı ağırlığı · Kesikli halka gaz kesintisi senaryosunu gösterir"
+    : ad === "giris" ? "Senaryo · Temsili deprem dalgası"
+    : ad === "yol" ? "" : "Bina katmanı kilitli";
 }
 
-let yorunge = null;
-function yorungeBaslat() {          // giriş bölümündeyken kamera ağır ağır döner
+let yorunge, akim, yaylar = [];
+function bolumeGec(ad) {
+  if (!KAMERA[ad]) return;
+  durum.bolum = ad;
+  if (!harita?.getSource("akim")) return;
   cancelAnimationFrame(yorunge);
-  const don = () => { if (durum.bolum === "giris" && !harita.isMoving()) harita.setBearing(harita.getBearing() + 0.02); yorunge = requestAnimationFrame(don); };
-  yorunge = requestAnimationFrame(don);
+  cancelAnimationFrame(akim);
+  cancelAnimationFrame(dalgaZaman);
+  harita.getSource("dalga").setData(fc([]));
+  harita.getSource("akim").setData(fc([]));
+  popup?.remove();
+  gorunurluk();
+  const k = KAMERA[ad];
+  const b = k.odak && durum.binalar.acik && durum.binalar.binalar[0];
+  ucur(b ? [b.lon,b.lat] : durum.merkez, k.zoom,k.pitch,k.bearing);
+  if (azalt.matches) return;
+  if (ad === "giris") {
+    dalgaBaslat();
+    const bas = performance.now()+2700;
+    function don(t) {
+      if (t>bas && !harita.isMoving()) harita.setBearing(k.bearing+6*Math.sin((t-bas)/11000));
+      yorunge=requestAnimationFrame(don);
+    }
+    yorunge=requestAnimationFrame(don);
+  }
+  if (ad === "isinma") {
+    let son = 0;
+    function akis(t) {
+      if (t-son>50 && yaylar.length) {
+        son=t;
+        harita.getSource("akim").setData(fc(yaylar.map((yay,i)=>{
+          const u=((t/4000+i*.37)%1)*24, j=Math.floor(u);
+          const coordinates=yay[j].map((x,d)=>x+(yay[j+1][d]-x)*(u-j));
+          return {type:"Feature",properties:{},geometry:{type:"Point",coordinates}};
+        })));
+      }
+      akim=requestAnimationFrame(akis);
+    }
+    akim=requestAnimationFrame(akis);
+  }
 }
 
 let dalgaZaman = null;
@@ -163,11 +259,18 @@ function binaRenk(b) {
 
 function binalariCiz() {
   const { binalar, verisiz_binalar } = durum.binalar;
+  if (!durum.binalar.acik) {
+    popup?.remove();
+    harita.getSource("ayaz-bina").setData(fc([]));
+    return;
+  }
   const ozellik = [...binalar, ...verisiz_binalar.map((b) => ({ ...b, verisiz: true }))].map((b) => {
     const ai = enYakinAyakIzi(b.lon, b.lat);
     const geometri = ai ? ai.geometri : daire(b.lon, b.lat, 9, 6);
-    const h = b.verisiz ? 10 : 8 + (b.kisi_max || 0) * 1.4;
-    return { type: "Feature", geometry: geometri, properties: { bina_id: b.bina_id, h, renk: binaRenk(b) } };
+    const taban = ai ? ai.kat*3.2+1 : 12;
+    const h = taban + (b.kisi_max || 0) * 1.4;
+    const min = taban + (b.kisi_min || 0) * 1.4;
+    return { type: "Feature", geometry: geometri, properties: { bina_id: b.bina_id, h, min, renk: binaRenk(b) } };
   });
   harita.getSource("ayaz-bina")?.setData(fc(ozellik));
 }
@@ -175,18 +278,29 @@ function binalariCiz() {
 function ozetiCiz() {
   const o = durum.ozet;
   const mah = o.mahalleler.filter((m) => m.lat);
+  for (const m of mah) {
+    const el = etiketler.get(m.mahalle);
+    if (!el) continue;
+    const etiket = document.createElement("small");
+    etiket.textContent = m.risk_kademesi + " · " + (m.zemin_agirligi?.toLocaleString("tr-TR") ?? "—");
+    etiket.style.color = KADEME_RENK[m.risk_kademesi];
+    el.replaceChildren(m.mahalle,etiket);
+  }
   harita.getSource("risk")?.setData(fc(mah.map((m) => ({ type: "Feature", geometry: daire(m.lon, m.lat, 360), properties: { renk: KADEME_RENK[m.risk_kademesi] || RENK.orta } }))));
   harita.getSource("kesinti")?.setData(fc(mah.filter((m) => m.gaz_var === false).map((m) => ({ type: "Feature", geometry: { type: "LineString", coordinates: daire(m.lon, m.lat, 420).coordinates[0] }, properties: {} }))));
   const dol = Object.fromEntries(o.doluluk.map((d) => [d.merkez_id, d]));
   harita.getSource("merkez")?.setData(fc(o.merkezler.map((m) => {
-    const oran = m.kapasite ? (dol[m.merkez_id]?.iceride || 0) / m.kapasite : 0;
-    return { type: "Feature", geometry: daire(m.lon, m.lat, 26, 32), properties: { h: 12 + Math.min(oran, 1.2) * 160, renk: oran >= o.senaryo.doluluk_esigi ? RENK.sicak : RENK.mavi } };
+    const sayi = dol[m.merkez_id]?.iceride;
+    const oran = m.kapasite && Number.isFinite(sayi) ? sayi / m.kapasite : null;
+    return { type: "Feature", geometry: daire(m.lon, m.lat, 26, 32), properties: { h: 12 + Math.min(oran, 1.2) * 160, renk: oran === null ? RENK.veriYok : oran >= o.senaryo.doluluk_esigi ? RENK.sicak : RENK.mavi } };
   })));
   const mk = Object.fromEntries(mah.map((m) => [m.mahalle, [m.lon, m.lat]]));
   const mz = Object.fromEntries(o.merkezler.map((m) => [m.merkez_id, [m.lon, m.lat]]));
+  yaylar = [];
   harita.getSource("atama")?.setData(fc(o.atamalar.filter((a) => mk[a.mahalle] && mz[a.merkez_id]).map((a) => {
     const [x1, y1] = mk[a.mahalle], [x2, y2] = mz[a.merkez_id];
     const yay = Array.from({ length: 25 }, (_, i) => { const t = i / 24; return [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + Math.sin(Math.PI * t) * 0.0016]; });
+    yaylar.push(yay);
     return { type: "Feature", geometry: { type: "LineString", coordinates: yay }, properties: { renk: KADEME_RENK[a.risk_kademesi] || RENK.orta } };
   })));
   merkezEtiketleri(o);
@@ -198,11 +312,15 @@ function merkezEtiketleri(o) {
   const dol = Object.fromEntries(o.doluluk.map((d) => [d.merkez_id, d]));
   merkezIsaretleri = o.merkezler.map((m) => {
     const el = document.createElement("div"); el.className = "etiket-merkez";
-    el.textContent = `${m.merkez_id} · ${dol[m.merkez_id]?.iceride ?? "?"}/${m.kapasite}`;
-    return new maplibregl.Marker({ element: el }).setLngLat([m.lon, m.lat]).addTo(harita);
+    const sayi = dol[m.merkez_id]?.iceride;
+    const oran = m.kapasite ? sayi/m.kapasite : NaN;
+    el.style.setProperty("--oran", Number.isFinite(oran) ? Math.min(100,100*oran)+"%" : "0%");
+    el.style.setProperty("--oran-renk", oran >= o.senaryo.doluluk_esigi ? RENK.sicak : RENK.mavi);
+    el.textContent = m.merkez_id+" · "+(Number.isFinite(oran) ? "%"+Math.round(100*oran) : "Veri yok");
+    if (m.erisim_var === false) el.textContent += " · Erişim yok";
+    return new maplibregl.Marker({ element: el, offset:[0,m.erisim_var === false ? 22 : -30] }).setLngLat([m.lon, m.lat]).addTo(harita);
   });
-  const goster = ["isinma", "kanit"].includes(durum.bolum);
-  merkezIsaretleri.forEach((m) => (m.getElement().style.display = goster ? "" : "none"));
+
 }
 
 
@@ -213,9 +331,9 @@ window.AyazHarita = {
     geriCagri.binaSec = binaSec;
     haritaKur(kap);
     return new Promise((coz) => harita.on("load", () => {
-      if (altlik) altlikKatmanlari(altlik);
+      altlikKatmanlari(altlik || {});
       veriKatmanlari();
-      yorungeBaslat();
+      gorunurluk();
       coz();
     }));
   },
@@ -226,16 +344,38 @@ window.AyazHarita = {
       const m = ozet.mahalleler.filter((x) => x.lat);
       if (m.length) durum.merkez = [m.reduce((t, x) => t + x.lon, 0) / m.length, m.reduce((t, x) => t + x.lat, 0) / m.length];
     }
-    if (binalar) durum.binalar = binalar;
-    if (!harita?.isStyleLoaded()) return;
-    if (durum.ozet) ozetiCiz();
-    binalariCiz();
+    const acik = (binalar?.acik ?? durum.binalar.acik) && durum.ozet?.kilit?.acik !== false && durum.ozet?.kilit?.kalan_sn !== 0;
+    if (ozet?.kilit) {
+      clearTimeout(kilitSaat);
+      if (ozet.kilit.acik && Number.isFinite(ozet.kilit.kalan_sn)) {
+        kilitSaat = setTimeout(() => {
+          durum.ozet = {...durum.ozet, kilit:{acik:false}};
+          window.AyazHarita.veriGuncelle({binalar:{acik:false}});
+        }, Math.max(0,ozet.kilit.kalan_sn)*1000);
+      }
+    }
+    const once = durum.binalar;
+    durum.binalar = acik ? (binalar || once) : {acik:false,binalar:[],verisiz_binalar:[]};
+    if (!harita?.getSource("akim")) return;
+    if (ozet) {
+      const imza = JSON.stringify([ozet.mahalleler,ozet.merkezler,ozet.atamalar,ozet.doluluk,ozet.senaryo.doluluk_esigi]);
+      if (imza !== durum.imza) ozetiCiz();
+      durum.imza = imza;
+    }
+    if (JSON.stringify(once) !== JSON.stringify(durum.binalar)) binalariCiz();
+    gorunurluk();
   },
   /** "giris" | "zemin" | "kilit" | "kim" | "isinma" | "kanit" | "denetim" | "yol" */
   bolumeGec,
   /** Bir binaya sinematik yaklaşma. */
-  binayaOdaklan(b) { harita.flyTo({ center: [b.lon, b.lat], zoom: 17.2, pitch: 68, bearing: harita.getBearing() + 20, duration: 1600 }); },
-  /** Haritada açılır kutu; içerik DOM düğümü olarak gelir (innerHTML yok). */
-  popupGoster(lngLat, dugum) { new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(lngLat).setDOMContent(dugum).addTo(harita); },
+  binayaOdaklan(b) {
+    if (durum.binalar.acik) ucur([b.lon,b.lat],17.2,68,harita.getBearing()+20,1900);
+  },
+  /** İçerik DOM düğümü olarak gelir (innerHTML yok, sözleşme §3). */
+  popupGoster(lngLat, dugum) {
+    if (!durum.binalar.acik) return;
+    popup?.remove();
+    popup = new maplibregl.Popup({closeButton:false,offset:12}).setLngLat(lngLat).setDOMContent(dugum).addTo(harita);
+  },
 };
 })();
