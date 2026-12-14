@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -38,6 +39,18 @@ DOLULUK_PID = {"01": "FL594968", "02": "FL594974", "03": "FL594980", "04": "FL59
 SAYAC_PID = {"01": "FL594971", "02": "FL594977", "03": "FL594983", "04": "FL594989", "05": "FL594995"}
 GECMIS_GUN = 15                 # etiketli ilk geceden önce indirilecek gün (taban yük + özellik penceresi)
 GECE_SAATI = 3
+
+
+def _oturum_dogrula(oturum: str) -> str:
+    """ETH arşivinin oturum anahtarı (dps_dvs) "sayı~sayı" biçimindedir. Başka hiçbir şey URL'ye girmez.
+
+    Sabit adres + doğrulanmış ve sayılardan yeniden kurulmuş anahtar: istek başka bir adrese
+    yönlendirilemez (SSRF koruması).
+    """
+    eslesme = re.fullmatch(r"(\d{1,20})~(\d{1,6})", (oturum or "").strip())
+    if not eslesme:
+        raise ValueError("Geçersiz oturum anahtarı: ETH arşivi URL'sindeki dps_dvs değeri (ör. 1797254225545~332)")
+    return f"{int(eslesme.group(1))}~{int(eslesme.group(2))}"
 
 
 def _etiketler(hane: str) -> pd.Series:
@@ -84,6 +97,7 @@ def _hane_indir(hane: str, oturum: str) -> str:
 
 
 def indir(oturum: str) -> None:
+    oturum = _oturum_dogrula(oturum)
     ECO_DIR.mkdir(parents=True, exist_ok=True)
     import urllib.request
     for hane, pid in DOLULUK_PID.items():

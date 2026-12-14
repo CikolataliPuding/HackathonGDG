@@ -55,3 +55,14 @@ def test_aau_saatlik_veri_yerel_saate_cevrilir_ve_elektriksiz_satir_atilir(tmp_p
     assert len(h) == 1                                           # elektriği olmayan satır atıldı
     assert h["zaman"].iloc[0] == pd.Timestamp("2024-01-10 03:00")   # UTC 02:00 = Kopenhag 03:00 (kış)
     assert h["kwh"].iloc[0] == pytest.approx(0.20)
+
+
+@pytest.mark.parametrize("kotu", ["", "abc", "1~2&dps_pid=X", "1~2/../evil", "http://evil.example/~1", "1~2 x"])
+def test_oturum_anahtari_sadece_sayi_tilde_sayi(kotu):
+    # SSRF koruması: komut satırından gelen değer URL'yi değiştiremez
+    with pytest.raises(ValueError):
+        eco._oturum_dogrula(kotu)
+
+
+def test_oturum_anahtari_gecerli():
+    assert eco._oturum_dogrula(" 1797254225545~332 ") == "1797254225545~332"
