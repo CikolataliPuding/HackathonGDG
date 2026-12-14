@@ -137,6 +137,7 @@ class Sayac:
 
         self.giren_toplam = 0
         self.cikan_toplam = 0
+        self._iceride = 0  # girişte +1, çıkışta -1 (0'ın altına inmez)
         self.kare_no = 0
         self._tespit_no = 0
         self.son_kutular: list[Kutu] = []
@@ -155,7 +156,8 @@ class Sayac:
 
     @property
     def iceride(self) -> int:
-        return max(0, self.giren_toplam - self.cikan_toplam)
+        """Şu an içeride sayılan kişi. giren_toplam - cikan_toplam DEĞİLDİR (bkz. _say)."""
+        return self._iceride
 
     @staticmethod
     def _kutulari_ayikla(sonuc) -> tuple[np.ndarray, np.ndarray, list[int | None]]:
@@ -217,8 +219,13 @@ class Sayac:
         iz["son_yon"] = yon
         if yon == "giren":
             self.giren_toplam += 1
+            self._iceride += 1
         else:
             self.cikan_toplam += 1
+            # Kamera açılmadan önce içeride olan biri çıkarsa içeride sayısı eksiye inmez ve "borç" bırakmaz.
+            # max(0, giren - cikan) kullanılsaydı bu çıkış sonraki bir girişi yutardı (içeriden başlayan git-gel
+            # senaryosunda İçeride hep 0 kalıyordu).
+            self._iceride = max(0, self._iceride - 1)
 
     def _neden(self, x1: int, y1: int, x2: int, y2: int, guven: float, kimlik, genislik: int, min_alan: float):
         if x1 <= KENAR_PAYI_PX or x2 >= genislik - KENAR_PAYI_PX:
