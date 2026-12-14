@@ -30,14 +30,14 @@ yaz_json("binalar.json", veri)
 
 | Rol | `main`'de | Açık PR | Açık issue'lar |
 |---|---|---|---|
-| Rol 1 · Kamera | Geçici iskelet | #3 (birleştirilebilir) | #7 doluluk dosyası, #8 OpenCV 5, #9 merkez kimliği |
-| Rol 2 · Sayaç | Tamamı (#5) | — | #10 kilit kapanınca dosya, #11 sunum notu; arayüz: #16, #17, #19 |
-| Rol 3 · Toplanma | Geçici iskelet | #2 (nüfus hatası #12 bekleniyor) | #12, #13, #14, #15, #9 |
-| Rol 4 · Entegrasyon | İskelet, CI, arayüz, taslak, harita altlığı | — | #18 tek komutla demo, #20 internetsiz harita, #21 belgeler, #22 sunum |
+| Rol 1 · Kamera | Tamamı (#3) | — | #8 OpenCV 5, #9 merkez kimliği |
+| Rol 2 · Sayaç + Arayüz | Tamamı (#5, #24) | — | #26 veri yaşı; arayüz: #16, #17, #19, #20 |
+| Rol 3 · Toplanma | Geçici iskelet | #2 (nüfus hatası #12 bekleniyor) | #12, #13, #14, #15, #9, #27 bağımlılık grafı (Rol 4 ile) |
+| Rol 4 · Entegrasyon | İskelet, CI, "Veri yoksa gri", taslak, harita altlığı (#25) | — | #18 tek komutla demo, #21 belgeler, #22 sunum, #8 OpenCV sabitleme, #27 (Rol 3 ile) |
 
 Bütün issue'lar: https://github.com/CikolataliPuding/HackathonGDG/issues — başlıklarında rol yazıyor.
 
-> **Arayüz notu:** Arayüz issue'ları (#16 DEPREM düğmesi, #17 otomatik yenileme, #19 komuta merkezi yerleşimi) Rol 2'de. `app/streamlit_app.py`'de iki kişi çalıştığımız için o dosyaya dokunmadan önce birbirimize haber verelim; ben harita altlığı (`modules/ortak/harita.py`) ve ortak kod tarafında kalıyorum.
+> **Arayüz Rol 2'de:** `app/` ve arayüzle ilgili bütün işler (#16 DEPREM düğmesi, #17 otomatik yenileme, #19 komuta merkezi yerleşimi, #20 Leaflet'in yerel kopyası) Rol 2'ye geçti. Ben `modules/ortak/` (harita altlığı dahil), entegrasyon, belgeler ve sunumda kalıyorum. Arayüzde korunması gerekenler: harita oluşturan `tiles=None` + `altlik_ekle(harita)` satırları, kilit süresi dolunca binaları gizleyen kısım ve okumaları denetim kaydına yazan `bina_okumasini_kaydet` (oturum başına bir kez).
 
 ---
 
@@ -53,7 +53,7 @@ Bütün issue'lar: https://github.com/CikolataliPuding/HackathonGDG/issues — b
 - [ ] Demo görünümü: solda bulanık görüntü + sayaç, sağda sunucuya giden JSON
 - [ ] Bonus: bulanık karede yüz tanıma başarı oranı (sunuma girer)
 
-_PR #3'te tamamlananlar: kare alma, yüz ve baş bölgesi bulanıklaştırma, YOLO + ByteTrack sayımı (dikey çizgi, soldan sağa giren), demo görünümü, testler. Kalan: #7, #8, #9._
+_`main`'de (#3): kare alma, yüz ve baş bölgesi bulanıklaştırma, YOLO + ByteTrack sayımı (dikey çizgi, soldan sağa giren), demo görünümü, `merkez_doluluk.json` yazımı (`python -m modules.kamera.run --merkez M01`), testler. Kalan: #8, #9; program yeniden başlayınca sayım sıfırdan başlıyor._
 
 **Yapma:** kareyi diske yazma, ağa gönderme.
 
@@ -70,9 +70,10 @@ _PR #3'te tamamlananlar: kare alma, yüz ve baş bölgesi bulanıklaştırma, YO
 - [x] Doğruluk ve F1 (makro F1 0,87; sadece 03:00 tüketimi 0,44)
 - [x] `kilit.py`: `afet_ilan_et()`, `binalari_oku()`, `KILIT_SURESI_DK` sonra otomatik kapanma
 - [x] Denetim kaydına sadece ekleme (sha256 zinciri)
-- [ ] #10 kilit kapanınca `binalar.json` boşalsın
-- [ ] #11 sunum notundaki denetim zinciri iddiası
-- [ ] Arayüz: #16 DEPREM düğmesi, #17 otomatik yenileme, #19 komuta merkezi yerleşimi
+- [x] #10 kilit kapanınca `binalar.json` boşalsın (`--afet` hemen döner, kilidi arka plandaki izleyici izliyor; #32)
+- [x] #11 denetim kaydına çapa, sunum notu düzeltildi
+- [ ] #26 Veri yaşı ve durumu: `binalar.json`'a `veri_yasi_dk` ve `veri_durumu` (ana akış, ~20 dk)
+- [ ] Arayüz: #16 DEPREM düğmesi, #17 otomatik yenileme, #19 komuta merkezi yerleşimi, #20 Leaflet'in yerel kopyası
 - [x] **Yeni — "Veri yoksa gri":** Sayaç verisi olmayan binaları `binalar` yerine `verisiz_binalar` listesine yaz (kişi tahmini yok, 0 da değil). Sentetik veride birkaç binayı bilerek verisiz bırak. Örnek: `data/mock/binalar.json`
 
 **Yapma:** afet ilanı yokken bina yazma, daire düzeyinde alan, tek kesin kişi sayısı.
@@ -101,18 +102,28 @@ _PR #2'de tamamlananlar: zemin, OSM merkezleri ve mahalle sınırları, rüzgâr
 - [x] CI (ruff, pytest, gizlilik kontrolü, gitleaks), SonarCloud bulguları
 - [x] "Veri yoksa gri", kilit süresine uyan arayüz, bina okumalarının denetim kaydına düşmesi
 - [x] Arayüz taslağı (`taslak/`) ve harita altlığı (`modules/ortak/harita*.py`, `data/mock/harita.geojson`)
-- [ ] #20 Leaflet'in yerel kopyası (tamamen internetsiz harita)
 - [ ] #18 Demo tek komutla başlasın
 - [ ] #21 Belgeler (README ve CLAUDE.md güncellendi; Rol 1/3 alanları PR'lar birleşince, proje dokümanı PDF'i eksik)
 - [ ] #22 Sunum: 3 dk demo akışı, vizyon slaytı (YerNabzı = yol haritası), jüri soruları
 - [ ] Dalları `main`'e birleştirme, 18:00 entegrasyon kontrolü
 - [ ] Takılan olursa destek
 
-Arayüzdeki #16, #17, #19 Rol 2'ye geçti.
+- [ ] #27 Bağımlılık grafı (Rol 3 ile, 15:30–18:00)
+
+Arayüzle ilgili her şey (#16, #17, #19, #20) Rol 2'ye geçti.
+
+## AfetMesh'ten eklenenler
+
+| Parça | AYAZ'a nasıl girer | Kim, ne zaman | Süre | Issue |
+|---|---|---|---|---|
+| "Veri yoksa gri" | Sayaç verisi olmayan bina haritada gri; "veri yok, insan olmadığı anlamına gelmez" | Rol 4, ana akış | 15 dk | ✅ `main`'de |
+| Veri yaşı ve durumu | `binalar.json`'a `veri_yasi_dk`, `veri_durumu` (güncel / eski / yok); "Bu tahmin 40 dakika önceki veriye dayanıyor" | Rol 2, ana akış | 20 dk | #26 |
+| Bağımlılık grafı | Gaz, elektrik, yol kesintisinin zincirleme etkisi; merkezlere `elektrik_var`, `jenerator_gerekli` | Rol 3 ya da Rol 4, 15:30–18:00 | 45 dk | #27 |
+| AGİS dinamik rotası | Maliyet = süre + sıvılaşma riski + yoğunluk; kapalı yollar graftan çıkar; `rotalar.json` | Ek iş, 18:00 sonrası | 60–90 dk | #23 |
 
 ## Ek işler (sadece 18:00 kontrolü geçilirse)
 
-- #23 AGİS rotası (`modules/lojistik/`): soba/jeneratör dağıtımı, kar/enkaz/sıvılaşma riskli yolları atlama. Varsayılan Rol 1 ve Rol 3; bitiren alır.
+- #23 AGİS dinamik rotası (`modules/lojistik/`): soba/jeneratör dağıtımı, maliyet = süre + sıvılaşma riski + yoğunluk, kapalı yollar graftan çıkar. Girdisi #27. Varsayılan Rol 1 ve Rol 3; bitiren alır.
 
 ---
 

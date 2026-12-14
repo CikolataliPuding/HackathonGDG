@@ -17,7 +17,12 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-> **OpenCV 5 uyarısı (#8):** `opencv-python` 5.x'te kamera modülünün kullandığı Haar yüz tespiti yok ve bulanıklaştırma çöküyor. `requirements.txt` sabitlenene kadar `pip install "opencv-python<5"` ile kurun.
+> **OpenCV 5'e geçmeyin (#8):** OpenCV 5.x'te kamera modülünün kullandığı Haar yüz tespiti yok ve bulanıklaştırma çöküyor. `requirements.txt` hem `opencv-python` hem `opencv-contrib-python` paketini (mediapipe bunu kendisi çekiyor) 5'in altına sabitliyor. Ortamınızda daha önce 5.x kurulduysa:
+>
+> ```bash
+> pip install --force-reinstall "opencv-python<5" "opencv-contrib-python<5"
+> python -c "import cv2; print(cv2.__version__)"   # 4.x görünmeli
+> ```
 
 Kamera için model dosyaları `data/raw/models/` altına iner (repoya girmez); demodan önce bir kez internetle çalıştırın.
 
@@ -34,16 +39,29 @@ python -m modules.toplanma.run --cevrimdisi
 #    kendiliğinden kapanır (arka plandaki izleyici binalar.json'ı boşaltır,
 #    günlüğü data/raw/cache/sayac_izleyici.log).
 python -m modules.sayac.run --afet
-python -m modules.sayac.run --kapat          # kilidi elle kapatmak için
+python -m modules.sayac.run --afet --izleyicisiz  # arka plan izleyicisi olmadan (arayüz açıksa süre dolunca yine boşalır)
+python -m modules.sayac.run --kapat               # kilidi elle kapat, binaları boşalt
 
 # 3) Toplanma tekrar: sayaçtan gelen binalarla
 python -m modules.toplanma.run --cevrimdisi
 
-# 4) Kamera: webcam açar, yüzleri cihazda bulanıklaştırır, sadece sayıları yazar
-python -m modules.kamera.run
+# 4) Kamera: webcam açar, yüzleri cihazda bulanıklaştırır, merkez_doluluk.json'a 3 sn'de bir sadece sayıları yazar
+python -m modules.kamera.run                      # varsayılan merkez M01, dikey çizgi, kamera 0
+python -m modules.kamera.run --merkez M01 --cizgi yatay --kamera 1
+#    q: çıkış, k: kişi kutularını aç/kapat. Program yeniden başlarsa sayım sıfırdan başlar.
 
 # 5) Arayüz
 streamlit run app/streamlit_app.py
+```
+
+### Demoya temiz başlamak
+
+Denetim kaydı ayrı bir dosyadaki "çapa" ile doğrulanır. Önceki denemelerden kalan kayıtlar demoda karışmasın ya da "BOZUK" görünmesin diye ikisini **birlikte** silin:
+
+```bash
+rm data/shared/denetim_kaydi.json data/raw/cache/sayac_denetim_capa.json
+# PowerShell: Remove-Item data/shared/denetim_kaydi.json, data/raw/cache/sayac_denetim_capa.json
+python -m modules.sayac.run --kapat               # kilit açık kaldıysa kapat
 ```
 
 ### Harita altlığı (internetsiz)
