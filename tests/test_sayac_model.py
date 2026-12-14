@@ -58,3 +58,10 @@ def test_afet_dosyasi_sozlesmeye_uyar(sonuc):
     dogrula("binalar.json", d)
     assert d["meta"]["kilit_bitis"] == "2026-12-14T05:00:00"
     assert all("daire" not in k or k == "daire_sayisi" for bina in d["binalar"] for k in bina)
+
+
+def test_iki_model_karsilastirilir_ve_secim_kayitli(sonuc):
+    m = sonuc["metrikler"]
+    assert set(m["karsilastirma"]) == set(model.MODEL_TURLERI)
+    assert m["model"] in model.MODEL_TURLERI
+    assert m["test_geceleri"] == m["karsilastirma"][m["model"]]["test_geceleri"]

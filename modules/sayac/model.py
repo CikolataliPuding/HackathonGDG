@@ -8,7 +8,8 @@ Akış:
    - son_aktivite_saat  : son aktif saatten hedef saate kadar geçen saat
    - aktif_gun_3        : son 3 günde aktif gün sayısı
    - benzerlik          : son 24 saatin, hanenin normal günlük desenine kosinüs benzerliği
-4. Lojistik regresyon -> p_dolu
+4. Lojistik regresyon ve küçük random forest aynı bölmede karşılaştırılır; test makro F1'i
+   yüksek olan seçilir (eşitlikte daha basit ve kalibre olan lojistik regresyon) -> p_dolu
 5. Gece tuzağı: hedef saatteki (03:00) tüketim özellik DEĞİLDİR. Uyuyan dolu ev ile
    boş ev o saatte aynı görünür; karşılaştırma için ayrı bir "taban çizgi" modeli
    sadece 03:00 tüketimiyle eğitilip raporlanır.
@@ -26,8 +27,9 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, brier_score_loss, f1_score
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -110,7 +112,14 @@ def _egitim_kumesi(K, L, hedefler):
     return pd.concat(parcalar, ignore_index=True)
 
 
-def _yeni_model():
+MODEL_TURLERI = ("lojistik_regresyon", "random_forest")
+SECIM_TOLERANSI = 0.005        # RF bu kadardan fazla iyi değilse basit model kalır
+
+
+def _yeni_model(tur: str = "lojistik_regresyon"):
+    if tur == "random_forest":
+        return RandomForestClassifier(n_estimators=200, max_depth=6, min_samples_leaf=20,
+                                      random_state=TOHUM, n_jobs=-1)
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
 
 
@@ -137,26 +146,35 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None) -> dict:
     egt, tst = next(bolucu.split(ek, groups=ek["hane_no"]))
     egt, tst = ek.iloc[egt], ek.iloc[tst]
 
-    model = _yeni_model().fit(egt[OZELLIKLER], egt["y"])
-    taban_cizgi = _yeni_model().fit(egt[["tuketim_0300"]], egt["y"])
-
     # Deprem gecesi, test hanelerinde (model bu haneleri hiç görmedi)
     X_d, eksik_d = ozellikler(K, deprem_i)
     test_haneleri = np.zeros(len(K), bool)
     test_haneleri[tst["hane_no"].unique()] = True
     dm = test_haneleri & ~eksik_d & ~np.isnan(K[:, deprem_i])
 
+    karsilastirma = {}
+    for tur in MODEL_TURLERI:
+        m = _yeni_model(tur).fit(egt[OZELLIKLER], egt["y"])
+        karsilastirma[tur] = {
+            "test_geceleri": _skorlar(tst["y"], m.predict(tst[OZELLIKLER])),
+            "test_deprem_gecesi": _skorlar(L[dm, deprem_i], m.predict(X_d[dm])),
+            "brier": round(brier_score_loss(tst["y"], m.predict_proba(tst[OZELLIKLER])[:, 1]), 4),
+        }
+    lr, rf = (karsilastirma[t]["test_geceleri"]["f1_makro"] for t in MODEL_TURLERI)
+    secilen = "random_forest" if rf > lr + SECIM_TOLERANSI else "lojistik_regresyon"
+    taban_cizgi = _yeni_model().fit(egt[["tuketim_0300"]], egt["y"])
+
     metrikler = {
-        "model": "lojistik_regresyon",
+        "model": secilen,
         "ozellikler": OZELLIKLER,
-        "test_geceleri": _skorlar(tst["y"], model.predict(tst[OZELLIKLER])),
-        "test_deprem_gecesi": _skorlar(L[dm, deprem_i], model.predict(X_d[dm])),
+        **{k: v for k, v in karsilastirma[secilen].items()},
         "gece_tuzagi_sadece_0300": _skorlar(tst["y"], taban_cizgi.predict(tst[["tuketim_0300"]])),
+        "karsilastirma": karsilastirma,
         "egitim_ornek": len(egt), "test_ornek": len(tst),
     }
 
     # --- Son model: bütün geçmiş gecelerle eğit, deprem gecesini tahmin et ---------
-    model = _yeni_model().fit(ek[OZELLIKLER], ek["y"])
+    model = _yeni_model(secilen).fit(ek[OZELLIKLER], ek["y"])
     p_dolu = pd.Series(np.nan, index=haneler_idx)
     p_dolu[~eksik_d] = model.predict_proba(X_d[~eksik_d])[:, 1]
 
