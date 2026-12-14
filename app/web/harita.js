@@ -235,7 +235,7 @@ window.AyazHarita = {
   bolumeGec,
   /** Bir binaya sinematik yaklaşma. */
   binayaOdaklan(b) { harita.flyTo({ center: [b.lon, b.lat], zoom: 17.2, pitch: 68, bearing: harita.getBearing() + 20, duration: 1600 }); },
-  /** Haritada HTML açılır kutu (metin uygulama.js'te kaçışlanmış olmalı). */
-  popupGoster(lngLat, guvenliHtml) { new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(lngLat).setHTML(guvenliHtml).addTo(harita); },
+  /** Haritada açılır kutu; içerik DOM düğümü olarak gelir (innerHTML yok). */
+  popupGoster(lngLat, dugum) { new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(lngLat).setDOMContent(dugum).addTo(harita); },
 };
 })();

@@ -32,3 +32,28 @@ def test_metin_dogrulama():
         web_sunucu._metin("", "kim")
     with pytest.raises(ValueError):
         web_sunucu._metin("x" * 200, "kim")
+
+
+def test_json_yaniti_html_olarak_yorumlanamaz():
+    import io
+    import json
+
+    class Sahte(web_sunucu.Isleyici):
+        def __init__(self):
+            self.wfile, self.basliklar = io.BytesIO(), {}
+            self.request_version = "HTTP/1.1"
+
+        def send_response(self, kod, mesaj=None):
+            self.kod = kod
+
+        def send_header(self, ad, deger):
+            self.basliklar[ad] = deger
+
+        def end_headers(self):
+            pass
+
+    s = Sahte()
+    s._json({"ad": "<script>alert(1)</script>"})
+    govde = s.wfile.getvalue().decode()
+    assert "<" not in govde and json.loads(govde)["ad"] == "<script>alert(1)</script>"
+    assert "default-src 'none'" in s.basliklar["Content-Security-Policy"]

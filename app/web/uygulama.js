@@ -11,17 +11,35 @@ const KADEME_RENK = { "Kritik": RENK.kritik, "Yüksek": RENK.yuksek, "Orta": REN
 const NEDEN = { sayac_verisi_yok: "sayaç verisi yok", sayac_arizali: "sayaç arızalı", abonelik_yok: "abonelik kaydı yok" };
 const YENILEME_MS = 5000;
 const oturum = sessionStorage.getItem("ayaz-oturum") || (() => {
-  const o = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 36);
+  // Kriptografik rastgele oturum kimliği (yalnızca denetim kaydında okumayı oturum başına bir kez saymak için)
+  const o = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
   sessionStorage.setItem("ayaz-oturum", o); return o;
 })();
 
 const durum = { ozet: null, binalar: { acik: false, binalar: [], verisiz_binalar: [] }, bolum: "giris" };
 const $ = (s) => document.querySelector(s);
-const kacis = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* Güvenli DOM kurucu: sunucudan gelen her metin textContent ile girer (innerHTML yok). */
+function h(etiket, ozellik = {}, ...cocuklar) {
+  const el = document.createElement(etiket);
+  for (const [k, v] of Object.entries(ozellik)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "style") for (const [sk, sv] of Object.entries(v)) el.style.setProperty(sk, String(sv));
+    else el.setAttribute(k, String(v));
+  }
+  for (const c of cocuklar.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+const doldur = (el, ...c) => el.replaceChildren(...c.flat().filter((x) => x != null && x !== false));
 
 /* ---------- harita köprüsü (harita.js, Codex) ---------- */
-async function getir(yol, secenek) {
-  const r = await fetch(yol, { cache: "no-store", ...secenek });
+const UCLAR = new Set(["/api/ozet", "/api/binalar", "/api/harita", "/api/afet", "/api/kapat", "/api/bina_durumu"]);
+async function getir(yol, secenek, sorgu) {
+  if (!UCLAR.has(yol)) throw new Error("bilinmeyen uç: " + yol);       // yalnız sabit, bilinen uçlar
+  const adres = new URL(yol, window.location.origin);
+  for (const [k, v] of Object.entries(sorgu || {})) adres.searchParams.set(k, v);
+  const r = await fetch(adres, { cache: "no-store", ...secenek });
   const j = await r.json();
   if (!r.ok) throw new Error(j.hata || r.statusText);
   return j;
@@ -68,9 +86,13 @@ function girisKpi() {
 function zeminPaneli() {
   const o = durum.ozet, say = { Kritik: 0, "Yüksek": 0, Orta: 0 };
   o.mahalleler.forEach((m) => (say[m.risk_kademesi] = (say[m.risk_kademesi] || 0) + 1));
-  $("#riskOzet").innerHTML = Object.entries(say).map(([k, v]) => `<div style="--r:${KADEME_RENK[k]}"><strong>${v}</strong><span>${k}</span></div>`).join("");
-  $("#mahalleTablo tbody").innerHTML = o.mahalleler.map((m) => `<tr><td>${kacis(m.mahalle)}${m.gaz_var === false ? ' <em class="rozet senaryo">GAZ YOK</em>' : ""}</td><td>${kacis(m.zemin_duyarliligi)}</td>
-    <td>${(+m.hasar_olasiligi).toFixed(2)}</td><td>${Math.round(m.ruzgar_sogugu_c)} °C</td><td><span class="kademe" style="--r:${KADEME_RENK[m.risk_kademesi]}">${kacis(m.risk_kademesi)}</span></td></tr>`).join("");
+  doldur($("#riskOzet"), Object.entries(say).map(([k, v]) => h("div", { style: { "--r": KADEME_RENK[k] } }, h("strong", {}, v), h("span", {}, k))));
+  doldur($("#mahalleTablo tbody"), o.mahalleler.map((m) => h("tr", {},
+    h("td", {}, m.mahalle, m.gaz_var === false ? [" ", h("em", { class: "rozet senaryo" }, "GAZ YOK")] : null),
+    h("td", {}, m.zemin_duyarliligi),
+    h("td", {}, (+m.hasar_olasiligi).toFixed(2)),
+    h("td", {}, `${Math.round(m.ruzgar_sogugu_c)} °C`),
+    h("td", {}, h("span", { class: "kademe", style: { "--r": KADEME_RENK[m.risk_kademesi] || RENK.orta } }, m.risk_kademesi)))));
 }
 
 function kilitPaneli() {
@@ -78,7 +100,7 @@ function kilitPaneli() {
   $("#kilitSure").textContent = `${durum.ozet.senaryo.kilit_suresi_dk} dakikalığına`;
   $("#kilitHalka").style.strokeDashoffset = 326.7 * (1 - (k.acik ? k.kalan_sn / top : 0));
   const dk = Math.ceil(k.kalan_sn / 60);
-  $("#kilitKalan").innerHTML = k.acik ? `${Math.floor(dk / 60)}:${String(dk % 60).padStart(2, "0")}<br><small>kalan</small>` : "KAPALI";
+  doldur($("#kilitKalan"), k.acik ? [`${Math.floor(dk / 60)}:${String(dk % 60).padStart(2, "0")}`, h("br"), h("small", {}, "kalan")] : "KAPALI");
   $("#kilitKim").textContent = k.acik ? k.kim : "—";
   $("#kilitGerekce").textContent = k.acik ? k.gerekce : "—";
   $("#kilitBitis").textContent = k.acik && k.bitis ? k.bitis.slice(11, 16) : "—";
@@ -86,42 +108,56 @@ function kilitPaneli() {
 }
 
 function kimPaneli() {
-  const { binalar, verisiz_binalar, meta } = durum.binalar;
-  if (!binalar.length && !verisiz_binalar.length) return;
+  const { binalar, verisiz_binalar, meta, acik, neden } = durum.binalar;
+  if (!binalar.length && !verisiz_binalar.length) {
+    // Kilit açıldı ama model henüz yayınlamadı (~5 sn): boş panel yerine durum mesajı
+    doldur($("#kimSayilar"), acik ? h("div", {}, h("strong", {}, "…"), h("span", {}, neden || "Tahmin hazırlanıyor")) : null);
+    doldur($("#binaListe"));
+    return;
+  }
   const top = (a) => binalar.reduce((t, b) => t + (b[a] || 0), 0);
-  $("#kimSayilar").innerHTML = `
-    <div><strong>${top("kisi_min")}–${top("kisi_max")}</strong><span>kişi · bina aralıkları toplamı</span></div>
-    <div><strong>${binalar.length}</strong><span>binada tahmin</span></div>
-    <div><strong>${verisiz_binalar.length}</strong><span>binada veri yok</span></div>
-    <div><strong>${binalar.filter((b) => b.durum === "yikik").length + verisiz_binalar.filter((b) => b.durum === "yikik").length}</strong><span>yıkık bildirildi</span></div>`;
+  const yikik = [...binalar, ...verisiz_binalar].filter((b) => b.durum === "yikik").length;
+  const kutu = (deger, etiket) => h("div", {}, h("strong", {}, deger), h("span", {}, etiket));
+  doldur($("#kimSayilar"), kutu(`${top("kisi_min")}–${top("kisi_max")}`, "kişi · bina aralıkları toplamı"),
+    kutu(binalar.length, "binada tahmin"), kutu(verisiz_binalar.length, "binada veri yok"), kutu(yikik, "yıkık bildirildi"));
   const enCok = Math.max(1, ...binalar.map((b) => b.kisi_max));
   const satir = (b, verisiz) => {
     const sinif = ["bina", verisiz ? "verisiz" : "", b.durum === "yikik" ? "yikik" : "", b.veri_durumu === "eski" ? "eski" : ""].join(" ");
-    const sag = verisiz ? `<span class="yas">${kacis(NEDEN[b.neden] || "veri yok")}</span>`
-      : `<div class="aralik"><span class="bant" style="left:${(b.kisi_min / enCok) * 70}%;width:${Math.max(3, ((b.kisi_max - b.kisi_min) / enCok) * 70)}%"></span><span class="yazi">${b.kisi_min}–${b.kisi_max}</span></div>`;
-    const orta = verisiz ? `<span class="mah">${kacis(b.mahalle)} · ${b.daire_sayisi} daire</span>`
-      : `<span class="mah">${kacis(b.mahalle)} · ${b.aktif_hane_min ?? "?"}–${b.aktif_hane_max ?? "?"}/${b.daire_sayisi} hane</span>`;
-    return `<div class="${sinif}" data-bina="${kacis(b.bina_id)}"><span class="kimlik">${kacis(b.bina_id)}</span>${orta}
-      <span class="yas">${verisiz ? "Veri yok" : (b.veri_yasi_dk != null ? b.veri_yasi_dk + " dk önceki veri" : "")}</span>${sag}</div>`;
+    const orta = verisiz ? `${b.mahalle} · ${b.daire_sayisi} daire`
+      : `${b.mahalle} · ${b.aktif_hane_min ?? "?"}–${b.aktif_hane_max ?? "?"}/${b.daire_sayisi} hane`;
+    const yas = verisiz ? "Veri yok" : (b.veri_yasi_dk != null ? `${b.veri_yasi_dk} dk önceki veri` : "");
+    const sag = verisiz ? h("span", { class: "yas" }, NEDEN[b.neden] || "veri yok")
+      : h("div", { class: "aralik" },
+        h("span", { class: "bant", style: { left: `${(b.kisi_min / enCok) * 70}%`, width: `${Math.max(3, ((b.kisi_max - b.kisi_min) / enCok) * 70)}%` } }),
+        h("span", { class: "yazi" }, `${b.kisi_min}–${b.kisi_max}`));
+    return h("div", { class: sinif, "data-bina": b.bina_id }, h("span", { class: "kimlik" }, b.bina_id),
+      h("span", { class: "mah" }, orta), h("span", { class: "yas" }, yas), sag);
   };
-  $("#binaListe").innerHTML = binalar.map((b) => satir(b, false)).join("") + verisiz_binalar.map((b) => satir(b, true)).join("");
+  doldur($("#binaListe"), binalar.map((b) => satir(b, false)), verisiz_binalar.map((b) => satir(b, true)));
   $("#kaynakNot").textContent = (meta?.veri_kaynagi === "lcl_tuketim+sentetik_etiket"
-    ? "Tüketim: gerçek Londra kış eğrileri (LCL, CC BY 4.0) · Etiket: sentetik" : "Tüketim ve etiket: sentetik") + " · %80 güven aralığı · aktif hane: kaç hanede biri vardı (bina düzeyi)";
+    ? "Tüketim: gerçek Londra kış eğrileri (LCL, CC BY 4.0) · Etiket: sentetik" : "Tüketim ve etiket: sentetik")
+    + " · %80 güven aralığı · aktif hane: kaç hanede biri vardı (bina düzeyi)";
 }
 
 function isinmaPaneli() {
   const o = durum.ozet, dol = Object.fromEntries(o.doluluk.map((d) => [d.merkez_id, d]));
-  $("#merkezListe").innerHTML = o.merkezler.map((m) => {
+  doldur($("#merkezListe"), o.merkezler.map((m) => {
     const ic = dol[m.merkez_id]?.iceride ?? 0, oran = m.kapasite ? ic / m.kapasite : 0, dolu = oran >= o.senaryo.doluluk_esigi;
-    const et = [m.tur, dolu ? "dolmak üzere" : "", m.jenerator_gerekli ? "jeneratör gerekli" : "", m.erisim_var === false ? "erişim yok" : "", m.bina_kontrolu_gerekli ? "bina kontrolü" : ""].filter(Boolean);
-    return `<div class="merkez${dolu ? " dolu" : ""}"><div class="ust"><b>${kacis(m.ad)}</b><span>${kacis(m.merkez_id)} · ${ic}/${m.kapasite} · %${Math.round(oran * 100)}</span></div>
-      <div class="cubuk"><i style="width:${Math.min(100, oran * 100)}%"></i></div><div class="etiketler">${et.map((e) => `<em class="${/dolmak|jeneratör|erişim|kontrol/.test(e) ? "uyari" : ""}">${kacis(e)}</em>`).join("")}</div></div>`;
-  }).join("");
-  $("#uyarilar").innerHTML = o.uyarilar.map((u) => `<li>${kacis(u)}</li>`).join("");
+    const et = [m.tur, dolu ? "dolmak üzere" : "", m.jenerator_gerekli ? "jeneratör gerekli" : "",
+      m.erisim_var === false ? "erişim yok" : "", m.bina_kontrolu_gerekli ? "bina kontrolü" : ""].filter(Boolean);
+    return h("div", { class: "merkez" + (dolu ? " dolu" : "") },
+      h("div", { class: "ust" }, h("b", {}, m.ad), h("span", {}, `${m.merkez_id} · ${ic}/${m.kapasite} · %${Math.round(oran * 100)}`)),
+      h("div", { class: "cubuk" }, h("i", { style: { width: `${Math.min(100, oran * 100)}%` } })),
+      h("div", { class: "etiketler" }, et.map((e) => h("em", { class: /dolmak|jeneratör|erişim|kontrol/.test(e) ? "uyari" : "" }, e))));
+  }));
+  doldur($("#uyarilar"), o.uyarilar.map((u) => h("li", {}, u)));
 }
 
 function cubukGrafik(el, satirlar, enCok = 1) {
-  el.innerHTML = satirlar.map(([ad, v, biz]) => `<div class="c-satir${biz ? " biz" : ""}"><span class="ad">${kacis(ad)}</span><span class="iz"><i data-w="${v == null ? 0 : (v / enCok) * 100}"></i></span><span class="deger">${v == null ? "—" : v.toFixed(3).replace(".", ",")}</span></div>`).join("");
+  doldur(el, satirlar.map(([ad, v, biz]) => h("div", { class: "c-satir" + (biz ? " biz" : "") },
+    h("span", { class: "ad" }, ad),
+    h("span", { class: "iz" }, h("i", { "data-w": v == null ? 0 : (v / enCok) * 100 })),
+    h("span", { class: "deger" }, v == null ? "—" : Number(v).toFixed(3).replace(".", ",")))));
   requestAnimationFrame(() => el.querySelectorAll("i").forEach((i) => (i.style.width = i.dataset.w + "%")));
 }
 
@@ -135,26 +171,35 @@ function kanitPaneli() {
   cubukGrafik($("#grafikDayanik"), day.map((x) => [x.senaryo, x.f1_makro, false]));
 }
 
+const ISLEM = { kilit_acildi: "Kilit açıldı", okuma: "Okuma", okuma_reddedildi: "Okuma reddedildi", kilit_kapatildi: "Kilit kapatıldı",
+  kilit_kapandi: "Kilit kendiliğinden kapandı", bina_durumu_bildirildi: "Bina durumu bildirildi", kurcalama_tespit: "Kurcalama tespit edildi" };
 function denetimPaneli() {
   const o = durum.ozet, r = o.denetim_dogrulama || {};
-  $("#zincirDurum").innerHTML = `<span class="${r.zincir ? "" : "kotu"}">zincir ${r.zincir ? "sağlam" : "kırık"}</span><span class="${r.capa === "uyumsuz" ? "kotu" : ""}">çapa ${kacis(r.capa)}</span>
-    <span>${r.kayit_sayisi} kayıt</span>${r.kurcalama ? `<span class="kotu">${r.kurcalama} kurcalama tespiti</span>` : ""}`;
-  const ISLEM = { kilit_acildi: "Kilit açıldı", okuma: "Okuma", okuma_reddedildi: "Okuma reddedildi", kilit_kapatildi: "Kilit kapatıldı", kilit_kapandi: "Kilit kendiliğinden kapandı", bina_durumu_bildirildi: "Bina durumu bildirildi", kurcalama_tespit: "Kurcalama tespit edildi" };
-  $("#denetimListe").innerHTML = o.denetim.slice().reverse().map((k) => `<li class="${k.islem === "kilit_acildi" ? "acildi" : ""}${k.islem === "kurcalama_tespit" ? " kurcalama" : ""}">
-    <div class="z">${kacis((k.zaman || "").replace("T", " "))}</div><div class="i">${kacis(ISLEM[k.islem] || k.islem)}${k.bina_id ? " · " + kacis(k.bina_id) : ""}${k.durum ? " · " + kacis(k.durum) : ""}</div>
-    <div class="g">${kacis(k.kim)} — ${kacis(k.gerekce)}</div><div class="h">${kacis((k.ozet || "").slice(0, 12))}…</div></li>`).join("") || "<li><div class='g'>Henüz kayıt yok.</div></li>";
+  doldur($("#zincirDurum"), h("span", { class: r.zincir ? "" : "kotu" }, `zincir ${r.zincir ? "sağlam" : "kırık"}`),
+    h("span", { class: r.capa === "uyumsuz" ? "kotu" : "" }, `çapa ${r.capa}`), h("span", {}, `${r.kayit_sayisi} kayıt`),
+    r.kurcalama ? h("span", { class: "kotu" }, `${r.kurcalama} kurcalama tespiti`) : null);
+  const kayitlar = o.denetim.slice().reverse().map((k) => h("li", { class: (k.islem === "kilit_acildi" ? "acildi" : "") + (k.islem === "kurcalama_tespit" ? " kurcalama" : "") },
+    h("div", { class: "z" }, (k.zaman || "").replace("T", " ")),
+    h("div", { class: "i" }, (ISLEM[k.islem] || k.islem) + (k.bina_id ? " · " + k.bina_id : "") + (k.durum ? " · " + k.durum : "")),
+    h("div", { class: "g" }, `${k.kim} — ${k.gerekce}`),
+    h("div", { class: "h" }, `${(k.ozet || "").slice(0, 12)}…`)));
+  doldur($("#denetimListe"), kayitlar.length ? kayitlar : h("li", {}, h("div", { class: "g" }, "Henüz kayıt yok.")));
 }
 
 function lejantCiz(ad) {
-  const s = (renk, metin, ek = "") => `<div><i style="background:${renk};${ek}"></i>${metin}</div>`;
+  const s = (stil, ...metin) => h("div", {}, h("i", { style: stil }), ...metin);
   const ic = {
-    giris: [s("#24507a", "Bina · <b>temsili yükseklik</b> (kat verisi yok)"), s("transparent", "Beyaz halkalar: <b>temsili</b> deprem dalgası", "border:1px solid #fff")],
-    zemin: [s(RENK.kritik, "Kritik"), s(RENK.yuksek, "Yüksek"), s(RENK.orta, "Orta"), s("transparent", "Gaz kesintisi · <b>senaryo</b>", `border:1.5px dashed ${RENK.senaryo}`)],
-    kim: [s(RENK.sicak, "Yükseklik ∝ tahmini kişi (üst sınır)"), s("#d98a2b", "60 dk'dan eski veri"), s(RENK.veriYok, "Veri yok ≠ insan yok"), s(RENK.kritik, "Yıkık bildirildi (saha)")],
-    isinma: [s(RENK.mavi, "Merkezde yer var"), s(RENK.sicak, "%90 ve üstü dolu"), s("transparent", "Atama yayı · risk renginde", `border-top:2px dashed ${RENK.kritik};height:0`)],
+    giris: [s({ background: "#24507a" }, "Bina · ", h("b", {}, "temsili yükseklik"), " (kat verisi yok)"),
+      s({ border: "1px solid #fff" }, "Beyaz halkalar: ", h("b", {}, "temsili"), " deprem dalgası")],
+    zemin: [s({ background: RENK.kritik }, "Kritik"), s({ background: RENK.yuksek }, "Yüksek"), s({ background: RENK.orta }, "Orta"),
+      s({ border: `1.5px dashed ${RENK.senaryo}` }, "Gaz kesintisi · ", h("b", {}, "senaryo"))],
+    kim: [s({ background: RENK.sicak }, "Yükseklik ∝ tahmini kişi (üst sınır)"), s({ background: "#d98a2b" }, "60 dk'dan eski veri"),
+      s({ background: RENK.veriYok }, "Veri yok ≠ insan yok"), s({ background: RENK.kritik }, "Yıkık bildirildi (saha)")],
+    isinma: [s({ background: RENK.mavi }, "Merkezde yer var"), s({ background: RENK.sicak }, "%90 ve üstü dolu"),
+      s({ "border-top": `2px dashed ${RENK.kritik}`, height: "0" }, "Atama yayı · risk renginde")],
   };
   ic.kilit = ic.kim; ic.denetim = ic.kim; ic.kanit = ic.isinma; ic.yol = ic.giris;
-  $("#lejant").innerHTML = `<h4>Lejant</h4>${(ic[ad] || []).join("")}`;
+  doldur($("#lejant"), h("h4", {}, "Lejant"), ic[ad] || []);
 }
 
 /* ---------- etkileşim ---------- */
@@ -164,8 +209,10 @@ function binaSec(id, lngLat) {
   const tum = [...durum.binalar.binalar, ...durum.binalar.verisiz_binalar];
   const b = tum.find((x) => x.bina_id === id); if (!b) return;
   if (lngLat) {
-    H().popupGoster(lngLat, 
-      `<b>${kacis(b.bina_id)}</b> · ${kacis(b.mahalle)}<br>${b.kisi_min != null ? `${b.kisi_min}–${b.kisi_max} kişi (%80) · ${b.aktif_hane_min ?? "?"}–${b.aktif_hane_max ?? "?"}/${b.daire_sayisi} hane` : "Veri yok, insan olmadığı anlamına gelmez"}${b.veri_yasi_dk != null ? `<br>${b.veri_yasi_dk} dk önceki veri` : ""}`);
+    H().popupGoster(lngLat, h("div", {}, h("b", {}, b.bina_id), ` · ${b.mahalle}`, h("br"),
+      b.kisi_min != null ? `${b.kisi_min}–${b.kisi_max} kişi (%80) · ${b.aktif_hane_min ?? "?"}–${b.aktif_hane_max ?? "?"}/${b.daire_sayisi} hane`
+        : "Veri yok, insan olmadığı anlamına gelmez",
+      b.veri_yasi_dk != null ? [h("br"), `${b.veri_yasi_dk} dk önceki veri`] : null));
   } else {
     H().binayaOdaklan(b);
   }
@@ -219,7 +266,7 @@ document.querySelectorAll(".bolum").forEach((b) => gozcu.observe(b));
 async function yenile() {
   try {
     durum.ozet = await getir("/api/ozet");
-    durum.binalar = await getir(`/api/binalar?oturum=${encodeURIComponent(oturum)}`);
+    durum.binalar = await getir("/api/binalar", {}, { oturum });
   } catch (err) { $("#yenileme").textContent = "Bağlantı yok · " + err.message; return; }
   ustSerit(); girisKpi(); zeminPaneli(); kilitPaneli(); kimPaneli(); isinmaPaneli(); kanitPaneli(); denetimPaneli();
   H()?.veriGuncelle({ ozet: durum.ozet, binalar: durum.binalar });
@@ -232,4 +279,4 @@ async function yenile() {
   await yenile();
   bolumeGec("giris");
   setInterval(yenile, YENILEME_MS);
-})();
+})().catch((err) => toast("Arayüz başlatılamadı: " + err.message));

@@ -42,7 +42,7 @@ window.AyazHarita = {
   veriGuncelle({ ozet?: Ozet, binalar?: BinalarYaniti }): void,   // 5 sn'de bir çağrılır; kamera yerinde kalmalı
   bolumeGec(bolum: "giris"|"zemin"|"kilit"|"kim"|"isinma"|"kanit"|"denetim"|"yol"): void,
   binayaOdaklan(bina: { lon: number, lat: number }): void,
-  popupGoster(lngLat, guvenliHtml: string): void,                 // metin uygulama.js'te kaçışlanmış gelir
+  popupGoster(lngLat, dugum: HTMLElement): void,                  // DOM düğümü (setDOMContent); innerHTML kullanılmaz
 };
 ```
 
@@ -53,6 +53,7 @@ Davranış gereksinimleri:
   gözlemcisi); Codex ScrollTrigger kullanacaksa ilerleme değerini haritanın içinde kullanabilir ama bölüm
   kararını yine `bolumeGec` çağrısından alır.
 - Kilit kapalıyken (`binalar.acik === false`) bina düzeyinde hiçbir şey çizilmez.
+- Güvenlik: sunucudan gelen metin DOM'a yalnız `textContent` / `setDOMContent` ile girer; `innerHTML` / `setHTML` kullanılmaz (SonarCloud S5696).
 
 ## 4. Veri şemaları (sunucu → ön yüz)
 

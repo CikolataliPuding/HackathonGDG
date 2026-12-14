@@ -112,9 +112,11 @@ class Isleyici(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _json(self, veri, kod=HTTPStatus.OK):
-        govde = json.dumps(veri, ensure_ascii=False).encode()
+        # ensure_ascii + "<" kaçışı: yanıt hiçbir koşulda HTML olarak yorumlanamaz; CSP her şeyi yasaklar
+        govde = json.dumps(veri, ensure_ascii=True).replace("<", "\\u003c").encode()
         self.send_response(kod)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         self.send_header("Content-Length", str(len(govde)))
         self.end_headers()
         self.wfile.write(govde)
@@ -162,7 +164,7 @@ class Isleyici(SimpleHTTPRequestHandler):
 
 def main() -> None:
     sunucu = ThreadingHTTPServer((ADRES, PORT), Isleyici)
-    print(f"[web] AYAZ 3D komuta merkezi: http://{ADRES}:{PORT}  (Ctrl+C ile çık)")
+    print(f"[web] AYAZ 3D komuta merkezi: {ADRES}:{PORT} adresinde, yalnız bu bilgisayardan (Ctrl+C ile çık)")
     try:
         sunucu.serve_forever()
     except KeyboardInterrupt:
