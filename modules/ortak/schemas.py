@@ -145,6 +145,9 @@ class Merkez(_Taban):
     elektrik_var: bool | None = None
     jenerator_gerekli: bool | None = None
     erisim_var: bool | None = None
+    # Zemin duyarlılığı (#38): merkezin bulunduğu bölgenin zemini; bina dayanıklılığı DEĞİL (5.2.4).
+    zemin_duyarliligi: Literal["yuksek", "orta", "dusuk"] | None = None
+    bina_kontrolu_gerekli: bool | None = None
 
 
 class MerkezlerDosyasi(_Taban):
@@ -173,6 +176,7 @@ class Atama(_Taban):
     merkez_id: str
     kisi: int = Field(ge=0)
     mesafe_m: float = Field(ge=0)
+    zemin_cezali_maliyet: float | None = Field(default=None, ge=0)  # #38: mesafe × (1 + zemin cezası)
 
 
 class AtamalarDosyasi(_Taban):

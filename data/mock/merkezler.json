@@ -3,7 +3,7 @@
     "uretici": "rol3",
     "zaman": "2026-12-14T03:05:00",
     "sentetik": true,
-    "not": "Sahte örnek; konumlar OpenStreetMap'teki gerçek okul, cami ve spor salonu binaları, ad ve kapasiteler uydurmadır. Elektrik, jeneratör ve erişim alanları config.py'deki kesinti senaryosundan (#27)."
+    "not": "Sahte örnek; konumlar OpenStreetMap'teki gerçek okul, cami ve spor salonu binaları, ad ve kapasiteler uydurmadır. Elektrik, jeneratör ve erişim alanları config.py'deki kesinti senaryosundan (#27). zemin_duyarliligi ve bina_kontrolu_gerekli, merkezin bulunduğu mahallenin zemin sınıfından (#38)."
   },
   "merkezler": [
     {
@@ -15,7 +15,9 @@
       "kapasite": 300,
       "elektrik_var": false,
       "jenerator_gerekli": true,
-      "erisim_var": true
+      "erisim_var": true,
+      "zemin_duyarliligi": "yuksek",
+      "bina_kontrolu_gerekli": true
     },
     {
       "merkez_id": "M02",
@@ -26,7 +28,9 @@
       "kapasite": 150,
       "elektrik_var": true,
       "jenerator_gerekli": false,
-      "erisim_var": true
+      "erisim_var": true,
+      "zemin_duyarliligi": "yuksek",
+      "bina_kontrolu_gerekli": true
     },
     {
       "merkez_id": "M03",
@@ -37,7 +41,9 @@
       "kapasite": 500,
       "elektrik_var": true,
       "jenerator_gerekli": false,
-      "erisim_var": false
+      "erisim_var": false,
+      "zemin_duyarliligi": "yuksek",
+      "bina_kontrolu_gerekli": true
     },
     {
       "merkez_id": "M04",
@@ -48,7 +54,9 @@
       "kapasite": 300,
       "elektrik_var": true,
       "jenerator_gerekli": false,
-      "erisim_var": true
+      "erisim_var": true,
+      "zemin_duyarliligi": "yuksek",
+      "bina_kontrolu_gerekli": true
     }
   ]
 }

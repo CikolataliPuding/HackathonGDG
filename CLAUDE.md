@@ -203,6 +203,8 @@ Bağımlılık grafı alanları (#27, Rol 3 `bagimlilik.py` yazar; eski dosyalar
 | `elektrik_var` | bool | Senaryoda merkezin bulunduğu mahallenin elektriği var mı |
 | `jenerator_gerekli` | bool | Elektrik yok ve merkezin ısıtması elektriğe bağımlı (`config.ELEKTRIGE_BAGIMLI_ISITMA`) |
 | `erisim_var` | bool | Merkeze giden yol açık mı; `false` ise atama oraya kimseyi göndermez |
+| `zemin_duyarliligi` | `"yuksek" \| "orta" \| "dusuk"` | Merkezin bulunduğu bölgenin zemin duyarlılığı (#38; mahalleyi bağımlılık grafı bulur, bulunamazsa `"orta"`) |
+| `bina_kontrolu_gerekli` | bool | Zemin duyarlılığı yüksek bölgede; kullanmadan önce bina kontrolü gerekli |
 
 `mahalleler.json` ayrıca `gaz_var` (bool) taşır; `false` ise risk puanına `config.GAZ_KESIK_RISK_EK` eklenir. Kesintiler gerçek veri değil, `config.py`'deki senaryo varsayımıdır (`GAZ_KESIK_MAHALLELER`, `ELEKTRIK_KESIK_MAHALLELER`, `ERISIMI_KAPALI_MERKEZLER`); çıktıda `meta.senaryo_kesintileri` ile işaretlenir ve sunumda "senaryo" diye anılır.
 
@@ -230,6 +232,8 @@ Kapasite bilgisi bu dosyada yok, `merkezler.json`'dan alınır. Demoda tek webca
   "uyarilar": ["M02 kapasitesinin %90'ına ulaştı, yeni gelenler M03'e yönlendiriliyor"]
 }
 ```
+
+- `mesafe_m`: kuş uçuşu gerçek mesafe. `zemin_cezali_maliyet` (#38, isteğe bağlı): atamanın sıraladığı maliyet, `mesafe_m × (1 + config.ZEMIN_CEZASI[merkezin zemin duyarlılığı])`. Zemin duyarlılığı yüksek bölgedeki merkez elenmez, son tercih olur ve `uyarilar`'a "M02: zemin duyarlılığı yüksek bölgede, kullanmadan önce bina kontrolü gerekli" düşer. Bu bir bina dayanıklılığı iddiası değildir (5.2.4): arayüzde ve sunumda "depreme dayanıklı bölge" değil, "zemin duyarlılığı düşük bölge" denir.
 
 ### 4.7 `harita.geojson` (Rol 4, statik harita altlığı)
 
@@ -294,6 +298,7 @@ GUVEN_DUZEYI = 0.80
 YUKSEK_DUYARLI_MAHALLELER = ["Atatürk", "İnönü", "Karaağaç", "Kızılay", "Yenimahalle"]
 ZEMIN_AGIRLIGI = {"yuksek": 1.0, "orta": 0.6, "dusuk": 0.3}
 TABAN_HASAR_OLASILIGI = 0.35   # yüksek duyarlı mahalle için; diğerleri ağırlıkla ölçeklenir
+ZEMIN_CEZASI = {"yuksek": 0.5, "orta": 0.2, "dusuk": 0.0}   # atama maliyeti çarpanı (#38; varsayım)
 VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verinin yaşı, süre tahmini değil)
 ```
 
@@ -356,6 +361,7 @@ VERI_ESKI_ESIK_DK = 60         # sayaç verisi bundan eskiyse "eski" (#26; verin
 
 **Atama (`atama.py`):**
 - Önce Kritik mahalleler. Her mahalle, kapasitesi olan en yakın merkeze (açgözlü).
+- Mesafe zemin cezalıdır (#38): `mesafe × (1 + config.ZEMIN_CEZASI[merkezin bölgesinin zemin duyarlılığı])`. Zemin duyarlılığı yüksek bölgedeki merkez son tercih olur, elenmez; kişi gönderilirse `uyarilar`'a bina kontrolü uyarısı düşer. Açgözlü ve PuLP sürümü aynı maliyeti kullanır.
 - `merkez_doluluk.json` okunur; doluluk kapasitenin %90'ını geçerse yeni gelenler bir sonraki merkeze, `uyarilar` listesine mesaj eklenir.
 - `binalar.json` içindeki `verisiz_binalar` 0 kişi sayılmaz; mahallede verisiz bina varsa `uyarilar` listesine "Kızılay: 3 binada veri yok" gibi mesaj eklenir.
 - Zaman kalırsa PuLP ile toplam mesafeyi en aza indiren sürüm.

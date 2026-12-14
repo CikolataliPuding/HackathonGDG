@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+import config
 from modules.kamera import run
 
 
@@ -39,6 +40,11 @@ def test_isaret_yoksa_varsayilan_m01(monkeypatch):
     merkez_id, nereden = run.kamera_merkezi()
     assert merkez_id == run.VARSAYILAN_MERKEZ == "M01"
     assert "varsayılan" in nereden
+
+
+def test_varsayilan_kimlik_config_ten_gelir():
+    # #9: kimlik koda gömülmez, tek yerde (config.KAMERA_MERKEZ_ID); toplanma da aynı sabiti kullanır
+    assert run.VARSAYILAN_MERKEZ == config.KAMERA_MERKEZ_ID
 
 
 def test_merkezlerde_olmayan_kimlik_uyarir(monkeypatch, capsys):

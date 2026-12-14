@@ -19,7 +19,7 @@ import argparse
 import config
 from modules.ortak.io import meta, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
-from modules.toplanma import bagimlilik, osm, risk, sabitler, zemin
+from modules.toplanma import atama, bagimlilik, osm, risk, sabitler, zemin
 from modules.toplanma.atama import ata
 from modules.toplanma.atama_optimal import ata_optimal
 from modules.toplanma.merkezler import merkezleri_hazirla
@@ -126,13 +126,14 @@ def main(cevrimdisi: bool = False, yenile: bool = False) -> None:
 
     # 3) Bağımlılık grafı (#27): gaz/elektrik/yol kesintilerini yay; erişimi kapalı merkeze kimse gitmez
     kesinti_uyarilari = bagimlilik.kesintileri_uygula(mahalleler, merkezler)
+    zemin.merkezlere_zemin_ekle(merkezler)  # #38: merkezin bölgesinin zemin duyarlılığı (mahalleyi graf buldu)
     erisilebilir = [m for m in merkezler if m["erisim_var"]]
 
     # 4) Atama: optimal (PuLP) dene, olmazsa açgözlü
     sonuc = ata_optimal(mahalleler, erisilebilir, doluluk) if sabitler.ATAMA_YONTEMI == "optimal" else None
     atama_yontemi = "optimal" if sonuc is not None else "acgozlu"
     atamalar, uyarilar = sonuc if sonuc is not None else ata(mahalleler, erisilebilir, doluluk)
-    uyarilar = kesinti_uyarilari + uyarilar
+    uyarilar = kesinti_uyarilari + atama.bina_kontrolu_uyarilari(merkezler, atamalar) + uyarilar
     # "Veri yoksa gri": verisiz binası olan mahalleler en üstte, ayrıca belirtilir.
     veri_yok_uyarilari = [
         f"{m['mahalle']}: {m['verisiz_bina_sayisi']} binada veri yok "

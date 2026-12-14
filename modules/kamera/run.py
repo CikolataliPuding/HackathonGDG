@@ -11,8 +11,8 @@ Gizlilik (CLAUDE.md 5.1):
 
 Çıktı: data/shared/merkez_doluluk.json, YAZMA_ARALIGI_SN saniyede bir ve çıkışta (atomik, yaz_json).
 Webcam tek bir merkezi temsil eder (#9). Hangisi olduğu sırayla: --merkez; yoksa merkezler.json'da (Rol 3,
-data/shared/ yoksa data/mock/) "kamera": true işaretli merkez; o da yoksa M01. Böylece toplanma OSM'den
-kimlikleri yeniden dağıtsa bile kameranın saydığı kişiler aynı binaya yazılır.
+data/shared/ yoksa data/mock/) "kamera": true işaretli merkez; o da yoksa config.KAMERA_MERKEZ_ID.
+Böylece toplanma OSM'den kimlikleri yeniden dağıtsa bile kameranın saydığı kişiler aynı binaya yazılır.
 Diğer merkezler data/mock/'tan "sahte" olarak eklenir. Her satır kendi "sentetik" alanını taşır;
 meta.sentetik_merkezler / meta.gercek_merkezler hangisinin ne olduğunu söyler. Demo ekranı sadece cihazın
 kendi paketini (webcam satırı) gösterir, sentetikleri notla adlandırır.
@@ -29,13 +29,14 @@ import json
 import sys
 import time
 
+import config
 from modules.ortak.io import MOCK_DIR, oku_json, simdi_iso, yaz_json
 
 DOSYA_ADI = "merkez_doluluk.json"
 MERKEZLER_DOSYASI = "merkezler.json"
-# merkezler.json'da "kamera": true işaretli merkez yoksa. Rol 3'ün sabitler.KAMERA_MERKEZ_ID varsayılanıyla aynı;
-# modüller birbirini import etmez (CLAUDE.md 4), kimlik JSON üzerinden gelir.
-VARSAYILAN_MERKEZ = "M01"
+# merkezler.json'da "kamera": true işaretli merkez yoksa. Kimlik tek yerde, ortak senaryo sabitlerinde (config.py);
+# toplanma (Rol 3) da seçilen binaya bu kimliği verir. Modüller birbirini import etmez (CLAUDE.md 4).
+VARSAYILAN_MERKEZ = config.KAMERA_MERKEZ_ID
 YAZMA_ARALIGI_SN = 3
 PENCERE_ADI = "AYAZ - isinma merkezi kapisi (q: cikis)"
 
@@ -63,7 +64,9 @@ def kare_isle(kare, sayac, bulaniklastir, bas_bulaniklastir) -> tuple[object, di
 
 
 def kamera_merkezi(elle: str | None = None) -> tuple[str, str]:
-    """(merkez_id, nereden geldiği). Öncelik: elle verilen (--merkez) > merkezler.json'da "kamera": true > M01.
+    """(merkez_id, nereden geldiği).
+
+    Öncelik: elle verilen (--merkez) > merkezler.json'da "kamera": true > config.KAMERA_MERKEZ_ID.
 
     Seçilen kimlik merkezler.json'da yoksa uyarır: sayım yazılır ama haritada hiçbir binanın üzerinde görünmez.
     """
@@ -163,7 +166,8 @@ def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--merkez",
         default=None,
-        help='webcam\'in temsil ettiği merkez_id (varsayılan: merkezler.json\'da "kamera": true olan, yoksa M01)',
+        help='webcam\'in temsil ettiği merkez_id '
+        '(varsayılan: merkezler.json\'da "kamera": true olan, yoksa config.KAMERA_MERKEZ_ID)',
     )
     p.add_argument("--cizgi", choices=("dikey", "yatay"), default="dikey", help="sanal çizginin yönü")
     p.add_argument("--kamera", type=int, default=0, help="webcam indeksi (varsayılan 0)")

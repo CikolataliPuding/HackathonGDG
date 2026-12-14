@@ -2,7 +2,8 @@
 
 Kurallar (CLAUDE.md 7.3):
 - Önce Kritik, sonra Yüksek, sonra Orta mahalleler; kademe içinde puanı yüksek olan önce.
-- Her mahalle, boş yeri olan en yakın merkeze gider; sığmazsa kalanı sonraki en yakına bölünür.
+- Her mahalle, boş yeri olan en ucuz merkeze gider; sığmazsa kalanı sonrakine bölünür. Maliyet = mesafe ×
+  (1 + merkezin bölgesinin zemin cezası) (#38): zemin duyarlılığı yüksek bölgedeki merkez son tercih olur.
 - Bir merkez kapasitesinin config.MERKEZ_DOLULUK_ESIGI (%90) oranına ulaşınca yeni gelen
   almaz; bu yüzden başka merkeze yönlendirilen ilk mahalle `uyarilar`a yazılır (merkez başına
   tek mesaj). Hiçbir merkeze sığmayan kişiler için "ek merkez gerekli" uyarısı çıkar.
@@ -27,6 +28,25 @@ def oncelik_sirasi(mahalleler: list[dict]) -> list[dict]:
     return sorted(mahalleler, key=lambda m: (KADEME_SIRASI[m["risk_kademesi"]], -m.get("risk_puani", 0)))
 
 
+def zemin_carpani(merkez: dict) -> float:
+    """1 + config.ZEMIN_CEZASI[merkezin zemin duyarlılığı]; alan yoksa (eski dosya) ceza yok."""
+    return 1 + config.ZEMIN_CEZASI.get(merkez.get("zemin_duyarliligi"), 0.0)
+
+
+def maliyet_m(mah: dict, merkez: dict) -> float:
+    """Zemin cezalı maliyet (metre cinsinden): kuş uçuşu mesafe × zemin çarpanı (issue #38)."""
+    return haversine_m(mah["lat"], mah["lon"], merkez["lat"], merkez["lon"]) * zemin_carpani(merkez)
+
+
+def bina_kontrolu_uyarilari(merkezler: list[dict], atamalar: list[dict]) -> list[str]:
+    """Kişi gönderilen ve zemin duyarlılığı yüksek bölgedeki merkezler için uyarı (merkez başına bir)."""
+    kullanilan = {a["merkez_id"] for a in atamalar}
+    return [
+        f"{m['merkez_id']}: zemin duyarlılığı yüksek bölgede, kullanmadan önce bina kontrolü gerekli"
+        for m in merkezler if m.get("bina_kontrolu_gerekli") and m["merkez_id"] in kullanilan
+    ]
+
+
 def yonlendirme_uyarisi(dolu_mid: str, mahalle: str, hedef_mid: str) -> str:
     return (
         f"{dolu_mid} kapasitesinin %{int(config.MERKEZ_DOLULUK_ESIGI * 100)}'ına ulaştı, "
@@ -42,9 +62,9 @@ def _yerlestir(mah: dict, merkezler: list[dict], bos_yer: dict[str, int], uyaril
     """Bir mahalleyi yakından uzağa merkezlere dağıtır; (atamalar, uyarılar, kalan) döner. bos_yer'i günceller."""
     kalan = int(mah.get("barinma_ihtiyaci", 0))
     atamalar, uyarilar = [], []
-    yakindan_uzaga = sorted(merkezler, key=lambda m: haversine_m(mah["lat"], mah["lon"], m["lat"], m["lon"]))
-    atlanan_dolu: str | None = None  # bu mahalle için atlanan ilk (en yakın) dolu merkez
-    for merkez in yakindan_uzaga:
+    ucuzdan_pahaliya = sorted(merkezler, key=lambda m: maliyet_m(mah, m))  # zemin cezalı (#38)
+    atlanan_dolu: str | None = None  # bu mahalle için atlanan ilk (en ucuz) dolu merkez
+    for merkez in ucuzdan_pahaliya:
         if kalan == 0:
             break
         mid = merkez["merkez_id"]
@@ -57,6 +77,7 @@ def _yerlestir(mah: dict, merkezler: list[dict], bos_yer: dict[str, int], uyaril
         atamalar.append({
             "mahalle": mah["mahalle"], "risk_kademesi": mah["risk_kademesi"], "merkez_id": mid, "kisi": alinan,
             "mesafe_m": round(haversine_m(mah["lat"], mah["lon"], merkez["lat"], merkez["lon"])),
+            "zemin_cezali_maliyet": round(maliyet_m(mah, merkez)),
         })
         if atlanan_dolu and atlanan_dolu not in uyarilmis:
             uyarilar.append(yonlendirme_uyarisi(atlanan_dolu, mah["mahalle"], mid))
