@@ -24,9 +24,9 @@ import sys
 import time
 
 import config
-from modules.ortak.io import CACHE_DIR, KOK, SHARED_DIR, meta, oku_json, yaz_json
+from modules.ortak.io import CACHE_DIR, KOK, RAW_DIR, SHARED_DIR, meta, oku_json, yaz_json
 from modules.ortak.schemas import dogrula
-from modules.sayac import kilit, lcl, model, veri
+from modules.sayac import birlestir, kilit, lcl, model, veri
 
 YAYIN_KIM = "sayac.run"
 YAYIN_GEREKCE = "Koordinasyon arayüzüne yayın"
@@ -44,7 +44,26 @@ def _varsayilan_hasar() -> float:
     return round(config.TABAN_HASAR_OLASILIGI * config.ZEMIN_AGIRLIGI["orta"], 3)
 
 
-VERI_KAYNAGI = "otomatik"   # "otomatik" (LCL varsa LCL), "lcl" ya da "sentetik"
+VERI_KAYNAGI = "otomatik"   # "otomatik" (LCL varsa LCL), "lcl", "sentetik" ya da "simulasyon"
+SIM_SAYAC_DIR = RAW_DIR / "sim" / "sayac"   # sayaç simülatörünün çıktısı (CLAUDE.md 7.5, adım 2)
+KAMERA_GEREKCE = "Kamera sayımı ile birleştirme (7.2.1)"
+
+
+def simulasyon_tablolari() -> dict:
+    """Sayaç simülatörünün ürettiği tüketim (etiketler kullanılmaz; model sentetikte eğitilir)."""
+    import pandas as pd
+
+    adlar = ("binalar", "haneler", "tuketim")
+    if not all((SIM_SAYAC_DIR / f"{a}.csv").exists() for a in adlar):
+        raise FileNotFoundError(f"simülasyon verisi yok: {SIM_SAYAC_DIR} (önce modules.simulasyon.sayac_sim)")
+    t = {a: pd.read_csv(SIM_SAYAC_DIR / f"{a}.csv") for a in adlar}
+    t["tuketim"]["zaman"] = pd.to_datetime(t["tuketim"]["zaman"])
+    t["tuketim"]["dolu"] = float("nan")      # simülasyonun "gerçeği" tahmine sızmasın
+    for sutun in ("veri_eksik_neden", "son_okuma_zamani"):
+        if sutun in t["binalar"]:
+            t["binalar"][sutun] = t["binalar"][sutun].astype(object).where(t["binalar"][sutun].notna(), None)
+    t["kaynak"] = "simulasyon"
+    return t
 
 
 def _tahmin_verisi(t):
@@ -52,6 +71,8 @@ def _tahmin_verisi(t):
 
     LCL yoksa ya da okunamazsa sessizce sentetiğe düşer; internetsiz demo bozulmaz.
     """
+    if VERI_KAYNAGI == "simulasyon":
+        return simulasyon_tablolari()        # demo akışı: yoksa hata verir, sessizce sentetiğe düşmez
     if VERI_KAYNAGI == "sentetik" or (VERI_KAYNAGI == "otomatik" and not lcl.mevcut_mu()):
         return None
     try:
@@ -73,7 +94,11 @@ def tahmin_uret() -> dict:
     for df in (sonuc["binalar"], sonuc["verisiz_binalar"]):
         if len(df):
             df["hasar_olasiligi"] = df["mahalle"].map(hasar).fillna(vh)
-    kilit.tahminleri_sakla(sonuc["binalar"].to_dict("records"), sonuc["verisiz_binalar"].to_dict("records"))
+    binalar = sonuc["binalar"].to_dict("records")
+    # Apartman kamerası (7.2.1): kilitli alandaki sayım sadece kilit üzerinden okunur ve birleştirilir
+    kameralar = kilit.kamera_sayimlarini_oku(YAYIN_KIM, KAMERA_GEREKCE)
+    sonuc["metrikler"]["birlestirme"] = birlestir.binalara_uygula(binalar, sonuc.get("ornekler", {}), kameralar)
+    kilit.tahminleri_sakla(binalar, sonuc["verisiz_binalar"].to_dict("records"))
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     (CACHE_DIR / "sayac_metrikler.json").write_text(
         json.dumps(sonuc["metrikler"], ensure_ascii=False, indent=2), encoding="utf-8")
@@ -89,7 +114,12 @@ def binalar_dosyasi(afet_ilani: bool, okunan: dict | None = None, metrikler: dic
     if kilit_bitis:
         m["kilit_bitis"] = kilit_bitis      # arayüz bu saatten sonra binaları göstermemeli
     if metrikler:
-        m["veri_kaynagi"] = (lcl.ETIKET if metrikler.get("tahmin_kaynagi") == "lcl" else "sentetik")
+        kaynak = metrikler.get("tahmin_kaynagi")
+        m["veri_kaynagi"] = {"lcl": lcl.ETIKET, "simulasyon": "simulasyon"}.get(kaynak, "sentetik")
+        if kaynak == "simulasyon":
+            m["kaynak"] = "simulasyon"      # 5.2.7: arayüzde "Simülasyon" etiketi
+        if metrikler.get("birlestirme"):
+            m["birlestirme"] = metrikler["birlestirme"]
         m["dogrulama"] = {"f1": metrikler["test_geceleri"]["f1"],
                           "f1_makro": metrikler["test_geceleri"]["f1_makro"],
                           "aralik_kapsama": metrikler["aralik_kapsama"]["gerceklesen"]}
@@ -192,7 +222,7 @@ def main() -> None:
     p.add_argument("--izleyicisiz", action="store_true", help="--afet sonrası arka plan izleyicisini başlatma")
     p.add_argument("--beklemeden", action="store_true", help=argparse.SUPPRESS)  # eski ad; artık varsayılan
     p.add_argument("--yayinlamadan", action="store_true", help=argparse.SUPPRESS)  # izleyici: model yeniden çalışmasın
-    p.add_argument("--kaynak", choices=["otomatik", "lcl", "sentetik"], default="otomatik",
+    p.add_argument("--kaynak", choices=["otomatik", "lcl", "sentetik", "simulasyon"], default="otomatik",
                    help="bina tahmininin tüketim kaynağı (eğitim her zaman sentetik etiketle)")
     p.add_argument("--kim", default="AFAD-Koordinasyon")
     p.add_argument("--gerekce", default="Afet ilanı")

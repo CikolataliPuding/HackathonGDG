@@ -224,7 +224,8 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None,
     p_dolu[~eksik_g] = model.predict_proba(X_g[~eksik_g])[:, 1]
 
     hic_veri_yok = pd.Series(np.isnan(K).all(axis=1), index=haneler_idx)
-    binalar, verisiz = _bina_toplami(t, p_dolu, hic_veri_yok)
+    ornekler: dict = {}
+    binalar, verisiz = _bina_toplami(t, p_dolu, hic_veri_yok, ornekler)
     metrikler["aralik_kapsama"] = _kapsama(t, binalar, L[:, deprem_i], haneler_idx)
     metrikler["tahmin_kaynagi"] = "sentetik"
 
@@ -235,10 +236,12 @@ def egit_ve_tahmin_et(t: dict[str, pd.DataFrame] | None = None,
         X2, eksik2 = ozellikler(K2, deprem_i, _son_gecerli_indeksler(t_tahmin, haneler2, zamanlar2, deprem_i))
         p2 = pd.Series(np.nan, index=haneler2)
         p2[~eksik2] = model.predict_proba(X2[~eksik2])[:, 1]
-        binalar, verisiz = _bina_toplami(t_tahmin, p2, pd.Series(np.isnan(K2).all(axis=1), index=haneler2))
+        ornekler = {}
+        binalar, verisiz = _bina_toplami(t_tahmin, p2, pd.Series(np.isnan(K2).all(axis=1), index=haneler2),
+                                         ornekler)
         metrikler["tahmin_kaynagi"] = t_tahmin.get("kaynak", "harici")
         metrikler["tahmin_ortalama_p_dolu"] = round(float(p2.mean()), 3)
-    return {"binalar": binalar, "verisiz_binalar": verisiz, "metrikler": metrikler}
+    return {"binalar": binalar, "verisiz_binalar": verisiz, "metrikler": metrikler, "ornekler": ornekler}
 
 
 def _son_gecerli_indeksler(t, haneler_idx: pd.Index, zamanlar: pd.DatetimeIndex, deprem_i: int) -> np.ndarray:
@@ -270,7 +273,8 @@ def _veri_yasi(son_okuma) -> dict:
     return {"veri_yasi_dk": dk, "veri_durumu": "eski" if dk > config.VERI_ESKI_ESIK_DK else "guncel"}
 
 
-def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series,
+                  ornekler: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Bernoulli x hane büyüklüğü simülasyonu ile bina başına kişi aralığı.
 
     Hane büyüklüğü gerçekte bilinmez; dağılımdan (veri.HANE_BUYUKLUGU) çekilir.
@@ -296,6 +300,8 @@ def _bina_toplami(t, p_dolu: pd.Series, hic_veri_yok: pd.Series) -> tuple[pd.Dat
         kisi = rng.choice(boyutlar, p=olasiliklar, size=(SIM_TEKRAR, len(p)))
         toplam = (dolu * kisi).sum(axis=1)
         aktif = dolu.sum(axis=1)                       # #49: o simülasyonda dolu hane sayısı
+        if ornekler is not None:
+            ornekler[b.bina_id] = toplam               # kamera ile birleştirme için (7.2.1), sadece bellekte
         tahminli.append({**temel,
                          "aktif_hane_min": int(np.floor(np.quantile(aktif, alt_q))),
                          "aktif_hane_max": int(np.ceil(np.quantile(aktif, 1 - alt_q))),

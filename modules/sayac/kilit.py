@@ -42,6 +42,7 @@ from modules.ortak.io import CACHE_DIR, SHARED_DIR, meta, yaz_json
 
 KILIT_DOSYASI: Path = CACHE_DIR / "sayac_kilit.json"
 TAHMIN_DOSYASI: Path = CACHE_DIR / "sayac_tahmin.json"
+KAMERA_DOSYASI: Path = CACHE_DIR / "bina_kamera.json"   # 4.10, kilitli alan (Rol 1 yazar)
 CAPA_DOSYASI: Path = CACHE_DIR / "sayac_denetim_capa.json"
 DENETIM_KLASORU: Path = SHARED_DIR
 DENETIM_ADI = "denetim_kaydi.json"
@@ -296,6 +297,26 @@ def tahminleri_sakla(binalar: list[dict], verisiz_binalar: list[dict]) -> None:
     TAHMIN_DOSYASI.parent.mkdir(parents=True, exist_ok=True)
     TAHMIN_DOSYASI.write_text(json.dumps({"binalar": binalar, "verisiz_binalar": verisiz_binalar},
                                          ensure_ascii=False), encoding="utf-8")
+
+
+def kamera_sayimlarini_oku(kim: str, gerekce: str, simdi: datetime | None = None) -> dict[str, dict]:
+    """Kilitli alandaki apartman kamera sayımlarını okur (CLAUDE.md 4.10, 5.1.7).
+
+    Bu dosyayı okuyan tek yer burasıdır. Kilit kapalıysa dosyaya hiç dokunulmaz ve boş döner;
+    açıksa okuma denetim kaydına düşer. Döner: {bina_id: son sayım}.
+    """
+    if not kim or not gerekce:
+        raise ValueError("Okuma için 'kim' ve 'gerekce' zorunlu")
+    if not acik_mi(simdi):
+        return {}
+    if not KAMERA_DOSYASI.exists():
+        return {}
+    _kayit_ekle("okuma", kim, gerekce, simdi=simdi)
+    try:
+        veri = json.loads(KAMERA_DOSYASI.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {b["bina_id"]: b for b in veri.get("binalar", []) if "bina_id" in b}
 
 
 def binalari_oku(kim: str, gerekce: str, bina_id: str | None = None,
